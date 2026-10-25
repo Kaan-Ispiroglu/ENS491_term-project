@@ -1,0 +1,20 @@
+# Caddy serves the built UI and reverse-proxies the API on one origin.
+# DOMAIN comes from the environment (set in .env). Without it, Caddy serves
+# localhost with a local certificate.
+{$DOMAIN:localhost} {
+	encode zstd gzip
+
+	# SSE build progress must not be buffered.
+	handle /api/* {
+		reverse_proxy api:8000 {
+			flush_interval -1
+		}
+	}
+
+	# Single-page app: unknown paths get index.html so client routes work on refresh.
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

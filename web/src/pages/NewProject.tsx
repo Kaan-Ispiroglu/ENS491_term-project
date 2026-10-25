@@ -28,8 +28,9 @@ export function NewProject() {
   const [from, setFrom] = useState(THIS_YEAR - 7);
   const [to, setTo] = useState(THIS_YEAR);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     const t = topic.trim();
     if (t.length < 6) {
@@ -40,8 +41,15 @@ export function NewProject() {
       setError('The start year has to come before the end year.');
       return;
     }
-    const id = createProject(t, goal, [from, to]);
-    nav(`/p/${id}/scope`);
+    if (busy) return;
+    setBusy(true);
+    try {
+      const id = await createProject(t, goal, [from, to]);
+      nav(`/p/${id}/scope`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not reach the server. Try again.');
+      setBusy(false);
+    }
   }
 
   return (
@@ -109,8 +117,8 @@ export function NewProject() {
         </fieldset>
 
         <div className="new-actions">
-          <button type="submit" className="btn btn-primary btn-lg">
-            Propose dimensions <Icon name="forward" />
+          <button type="submit" className="btn btn-primary btn-lg" disabled={busy}>
+            {busy ? 'Proposing dimensions…' : 'Propose dimensions'} <Icon name="forward" />
           </button>
           <span className="new-note">Nothing is searched until you confirm the dimensions.</span>
         </div>

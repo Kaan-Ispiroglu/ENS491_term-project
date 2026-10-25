@@ -4,7 +4,9 @@ import { FieldMap, cellRef } from '../components/FieldMap';
 import { Icon } from '../components/Icon';
 import { KIND_LABEL, KindGlyph, VERDICT_LABEL, VerdictStamp, pct } from '../components/Marks';
 import { cellKey, countCells, gapProbability } from '../data/generate';
+import { pendingView } from '../components/Pending';
 import { useStore } from '../data/store';
+import { useProject } from '../data/useProject';
 import type { Gap, Project } from '../data/types';
 import { fmtDate } from './Home';
 import { NotFound } from './NotFound';
@@ -130,8 +132,8 @@ function exportMarkdown(p: Project, g: Gap) {
 
 export function Dossier() {
   const { id, gapId } = useParams();
-  const { project, flags, toggleWatch, dismissGap, restoreGap, challengeGap } = useStore();
-  const p = project(id);
+  const { flags, toggleWatch, dismissGap, restoreGap, challengeGap } = useStore();
+  const { p, state, retry } = useProject(id);
   const g = p?.gaps.find((x) => x.id === gapId);
   const [panel, setPanel] = useState<'none' | 'challenge' | 'dismiss'>('none');
   const [doi, setDoi] = useState('');
@@ -149,6 +151,8 @@ export function Dossier() {
     return { xDim, yDim, key, ref: cellRef(c, r), counts: countCells(p.papers, xId, yId) };
   }, [p, g]);
 
+  const pending = pendingView(state, retry, 'the gap report');
+  if (pending) return pending;
   if (!p || !g) return <NotFound />;
 
   const watched = !!flags.watched[g.id];

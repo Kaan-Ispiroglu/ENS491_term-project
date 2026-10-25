@@ -1,13 +1,14 @@
-pillow>=11.0
-fastapi
-uvicorn[standard]
-python-dotenv
-requests
-google-genai
-groq
-mistralai
-numpy
-scikit-learn
-apscheduler
-pymongo[srv]
-neo4j
+# Runtime dependencies for the ResearchLens backend (Python 3.12).
+# Floors match the versions the project was built and tested with.
+fastapi>=0.115
+uvicorn[standard]>=0.30
+httpx>=0.28
+pydantic>=2.9
+python-dotenv>=1.0
+pymongo[srv]>=4.10
+mongomock>=4.2
+jsonschema>=4.23
+numpy>=2.0
+scipy>=1.14
+apscheduler>=3.10,<4
+pyjwt[crypto]>=2.9

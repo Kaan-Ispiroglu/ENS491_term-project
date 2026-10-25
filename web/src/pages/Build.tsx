@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams } from 'react-router-dom';
+import { NETWORK_ERROR, openBuildEvents } from '../api/client';
 import { FieldMap } from '../components/FieldMap';
 import { Icon } from '../components/Icon';
+import { pendingView } from '../components/Pending';
+import { DEMO } from '../config';
 import { cellKey, countCells, detectEmptyCells, gapProbability } from '../data/generate';
 import { materialize, useStore } from '../data/store';
-import type { Gap } from '../data/types';
+import { useProject } from '../data/useProject';
+import type { Gap, Project } from '../data/types';
 import { NotFound } from './NotFound';
 import './build.css';
 
@@ -19,7 +23,12 @@ const END = STAGES[STAGES.length - 1].end;
 
 const ease = (t: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 2.2);
 
+/** The map is built by the server (progress arrives as events), or replayed from demo data. */
 export function Build() {
+  return DEMO ? <DemoBuild /> : <ApiBuild />;
+}
+
+function DemoBuild() {
   const { id } = useParams();
   const { project, finishBuild } = useStore();
   const p = project(id);
@@ -87,7 +96,55 @@ export function Build() {
   ]
     .filter((l) => l.t <= elapsed)
     .reverse()
-    .slice(0, 7);
+    .slice(0, 7)
+    .map((l) => ({ key: l.t, text: l.text }));
+
+  return (
+    <BuildView
+      p={p}
+      current={current}
+      done={done}
+      fillOf={phase}
+      found={found}
+      mapped={mapped}
+      possible={showGaps ? gaps.length : null}
+      checked={current >= 3 ? verified.length : null}
+      years={years}
+      byYear={byYear}
+      maxYear={maxYear}
+      log={log}
+      counts={counts}
+      gapsByCell={gapsByCell}
+      pOf={pOf}
+      openCount={gaps.filter((g) => g.verdict === 'open').length}
+      totalGaps={gaps.length}
+    />
+  );
+}
+
+interface ViewProps {
+  p: Project;
+  current: number;
+  done: boolean;
+  fillOf: (stage: number) => number;
+  found: number;
+  mapped: number;
+  possible: number | null;
+  checked: number | null;
+  years: number[];
+  byYear: number[];
+  maxYear: number;
+  log: Array<{ key: string | number; text: string }>;
+  counts: Map<string, number>;
+  gapsByCell: Map<string, Gap>;
+  pOf: (g: Gap) => number | null;
+  openCount: number;
+  totalGaps: number;
+  error?: { message: string; onRetry: () => void; busy: boolean };
+}
+
+function BuildView({ p, current, done, fillOf, found, mapped, possible, checked, years, byYear, maxYear, log, counts, gapsByCell, pOf, openCount, totalGaps, error }: ViewProps) {
+  const [xDim, yDim] = p.dims;
 
   return (
     <div className="build">
@@ -100,7 +157,7 @@ export function Build() {
         {STAGES.map((s, i) => (
           <li key={s.id} className={`stage-step ${i < current ? 'is-done' : i === current ? 'is-now' : ''}`} aria-current={i === current ? 'step' : undefined}>
             <span className="stage-bar">
-              <span className="stage-fill" style={{ transform: `scaleX(${i < current ? 1 : i === current ? phase(i) : 0})` }} />
+              <span className="stage-fill" style={{ transform: `scaleX(${i < current ? 1 : i === current ? fillOf(i) : 0})` }} />
             </span>
             <span className="stage-name">{s.name}</span>
             {i === current && <span className="stage-doing">{s.doing}</span>}
@@ -121,11 +178,11 @@ export function Build() {
             </div>
             <div>
               <dt>Possible gaps</dt>
-              <dd className="t-data">{showGaps ? gaps.length : '—'}</dd>
+              <dd className="t-data">{possible ?? '—'}</dd>
             </div>
             <div>
               <dt>Checked for prior work</dt>
-              <dd className="t-data counter-mag">{current >= 3 ? verified.length : '—'}</dd>
+              <dd className="t-data counter-mag">{checked ?? '—'}</dd>
             </div>
           </dl>
 
@@ -145,7 +202,7 @@ export function Build() {
             <span className="t-label">Progress notes</span>
             <ul>
               {log.map((l) => (
-                <li key={l.t} className="t-data">
+                <li key={l.key} className="t-data">
                   {l.text}
                 </li>
               ))}
@@ -163,11 +220,18 @@ export function Build() {
             animate={false}
             label={`${p.topic}: map being built`}
           />
+          {error && !done && (
+            <div className="build-done" role="alert">
+              <p>{error.message}</p>
+              <button className="btn btn-primary btn-lg" onClick={error.onRetry} disabled={error.busy}>
+                Try again
+              </button>
+            </div>
+          )}
           {done && (
             <div className="build-done">
               <p>
-                <strong>{gaps.filter((g) => g.verdict === 'open').length} gaps</strong> are still open after checking for prior work, out of{' '}
-                {gaps.length} possible gaps.
+                <strong>{openCount} gaps</strong> are still open after checking for prior work, out of {totalGaps} possible gaps.
               </p>
               <Link to={`/p/${p.id}`} className="btn btn-primary btn-lg">
                 Open the map <Icon name="forward" />
@@ -177,5 +241,126 @@ export function Build() {
         </section>
       </div>
     </div>
+  );
+}
+
+type Live = {
+  current: number;
+  found?: number;
+  mapped?: number;
+  gaps?: number;
+  checked?: number;
+  years: Record<string, number>;
+  cells?: { x: string; y: string; counts: Record<string, number> };
+  log: Array<{ key: number; text: string }>;
+  error?: string;
+};
+const FRESH: Live = { current: 0, years: {}, log: [] };
+
+/** Build screen driven by the server's event stream. */
+function ApiBuild() {
+  const { id } = useParams();
+  const { p, state, retry } = useProject(id);
+  const { loadProject, startBuild } = useStore();
+  const [live, setLive] = useState<Live>(FRESH);
+  const [run, setRun] = useState(0);
+  const [retrying, setRetrying] = useState(false);
+  const logKey = useRef(0);
+  const building = p?.status === 'building';
+
+  useEffect(() => {
+    if (!id || !building) return;
+    const note = (text: string) => setLive((l) => ({ ...l, log: [{ key: logKey.current++, text }, ...l.log].slice(0, 7) }));
+    const close = openBuildEvents(id, {
+      stage: (d) => {
+        const i = STAGES.findIndex((s) => s.id === d.uiStage);
+        if (i >= 0 && d.state === 'running') setLive((l) => ({ ...l, current: Math.max(l.current, i) }));
+      },
+      counters: (d) => setLive((l) => ({ ...l, ...d })),
+      years: (d) => setLive((l) => ({ ...l, years: d.counts })),
+      cells: (d) => setLive((l) => ({ ...l, cells: d })),
+      log: (d) => note(d.text),
+      done: () => {
+        void loadProject(id, true);
+      },
+      error: (d) => setLive((l) => ({ ...l, error: d.message })),
+      lost: () => setLive((l) => ({ ...l, error: NETWORK_ERROR })),
+    });
+    return close;
+  }, [id, building, run]);
+
+  const pending = pendingView(state, retry);
+  if (pending) return pending;
+  if (!p) return null;
+  if (p.status === 'scoping') return <Navigate to={`/p/${p.id}/scope`} replace />;
+
+  const [xDim, yDim] = p.dims;
+  const done = p.status === 'ready';
+  const current = done ? STAGES.length : live.current;
+
+  const years = Array.from({ length: p.window[1] - p.window[0] + 1 }, (_, i) => p.window[0] + i);
+  let byYear: number[];
+  let counts: Map<string, number>;
+  const gapsByCell = new Map<string, Gap>();
+  let found = live.found ?? 0;
+  let mapped = live.mapped ?? 0;
+  let possible: number | null = live.gaps ?? null;
+  let checked: number | null = live.checked ?? null;
+  let pOf = (_: Gap): number | null => null;
+  const open = p.gaps.filter((g) => g.verdict === 'open').length;
+
+  if (done) {
+    byYear = years.map((y) => p.papers.filter((x) => x.year === y).length);
+    counts = countCells(p.papers, xDim.id, yDim.id);
+    for (const g of p.gaps)
+      if (g.verdict !== 'closed' && g.cell?.[xDim.id] && g.cell?.[yDim.id]) gapsByCell.set(cellKey(g.cell[xDim.id], g.cell[yDim.id]), g);
+    pOf = gapProbability;
+    found = Math.max(found, p.papers.length);
+    mapped = p.papers.length;
+    possible = p.gaps.length;
+    checked = p.gaps.length;
+  } else {
+    byYear = years.map((y) => live.years[String(y)] ?? 0);
+    const c = live.cells;
+    counts = new Map(c && c.x === xDim.id && c.y === yDim.id ? Object.entries(c.counts) : []);
+  }
+  const maxYear = Math.max(1, ...byYear);
+  const log = live.log.length ? live.log : done ? [{ key: 0, text: 'The map is ready.' }] : [];
+
+  const onRetry = async () => {
+    setRetrying(true);
+    try {
+      await startBuild(p.id);
+      logKey.current = 0;
+      setLive(FRESH);
+      setRun((r) => r + 1);
+    } catch (e) {
+      setLive((l) => ({ ...l, error: e instanceof Error ? e.message : NETWORK_ERROR }));
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  return (
+    <BuildView
+      p={p}
+      current={current}
+      done={done}
+      fillOf={() => 0.5}
+      found={found}
+      mapped={mapped}
+      possible={possible}
+      checked={checked}
+      years={years}
+      byYear={byYear}
+      maxYear={maxYear}
+      log={log}
+      counts={counts}
+      gapsByCell={gapsByCell}
+      pOf={pOf}
+      openCount={open}
+      totalGaps={p.gaps.length}
+      error={live.error ? { message: live.error, onRetry, busy: retrying } : undefined}
+    />
   );
 }

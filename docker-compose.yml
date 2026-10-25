@@ -1,0 +1,35 @@
+# Production-style stack on one VPS: api (FastAPI), caddy (UI + HTTPS + /api proxy).
+# Configuration lives in .env (copy .env.example). See deploy/README.md.
+name: researchlens
+
+services:
+  api:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      STORE_SNAPSHOT: /app/data/store.json
+    volumes:
+      - ./data:/app/data
+    expose:
+      - "8000"
+
+  caddy:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

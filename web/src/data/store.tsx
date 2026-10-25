@@ -1,16 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { DEMO } from '../config';
+import { ApiStoreProvider } from './apiStore';
 import { detectEmptyCells, generatePapers, slug } from './generate';
 import { proposeDimensions, seedProjects } from './seed';
-import type { MapCommand } from './assistant';
-import type { Dimension, Gap, Goal, Project } from './types';
+import { Ctx, type Flags, type Store } from './storeCore';
+import type { Dimension, Goal, Project } from './types';
 
-type Challenge = { doi: string; state: 'checking' | 'done'; outcome?: string };
-
-interface Flags {
-  watched: Record<string, boolean>;
-  dismissed: Record<string, string>;
-  challenges: Record<string, Challenge>;
-}
+export { useStore, visibleGaps } from './storeCore';
 
 interface StoredProject {
   id: string;
@@ -22,23 +18,6 @@ interface StoredProject {
   status: Project['status'];
   createdOn: string;
   builtOn?: string;
-}
-
-interface Store {
-  projects: Project[];
-  flags: Flags;
-  project: (id: string | undefined) => Project | undefined;
-  createProject: (topic: string, goal: Goal, window: [number, number]) => string;
-  updateDims: (id: string, dims: Dimension[]) => void;
-  startBuild: (id: string) => void;
-  finishBuild: (id: string) => void;
-  toggleWatch: (gapId: string) => void;
-  dismissGap: (gapId: string, reason: string) => void;
-  restoreGap: (gapId: string) => void;
-  challengeGap: (gapId: string, doi: string) => void;
-  /** Latest instruction from the assistant to the map view; `seq` changes on every command. */
-  mapCommand: { seq: number; cmd: MapCommand } | null;
-  sendMapCommand: (cmd: MapCommand) => void;
 }
 
 const KEY = 'researchlens.demo.v1';
@@ -90,9 +69,12 @@ function holesFor(dims: Dimension[], seed: number) {
   return holes;
 }
 
-const Ctx = createContext<Store | null>(null);
-
+/** Demo data in the browser, or the real API, depending on VITE_DEMO. */
 export function StoreProvider({ children }: { children: ReactNode }) {
+  return DEMO ? <DemoStoreProvider>{children}</DemoStoreProvider> : <ApiStoreProvider>{children}</ApiStoreProvider>;
+}
+
+function DemoStoreProvider({ children }: { children: ReactNode }) {
   const initial = useMemo(load, []);
   const [flags, setFlags] = useState<Flags>(initial.flags);
   const [user, setUser] = useState<StoredProject[]>(initial.user);
@@ -139,6 +121,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const store: Store = {
+    mode: 'demo',
+    listState: 'ready',
+    reloadList: () => {},
+    projectState: (id) => (projects.some((p) => p.id === id) ? 'ready' : 'missing'),
+    loadProject: async () => {},
+    visit: () => {},
     projects,
     flags,
     mapCommand,
@@ -152,10 +140,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ...u,
         { id, topic, goal, window, dims: proposeDimensions(topic), seed, status: 'scoping', createdOn: today() },
       ]);
-      return id;
+      return Promise.resolve(id);
     },
-    updateDims: (id, dims) => patch(id, { dims }),
-    startBuild: (id) => patch(id, { status: 'building' }),
+    updateDims: async (id, dims) => patch(id, { dims }),
+    startBuild: async (id) => patch(id, { status: 'building' }),
     finishBuild: (id) => patch(id, { status: 'ready', builtOn: today() }),
     toggleWatch: (gapId) => setFlags((f) => ({ ...f, watched: { ...f.watched, [gapId]: !f.watched[gapId] } })),
     dismissGap: (gapId, reason) => setFlags((f) => ({ ...f, dismissed: { ...f.dismissed, [gapId]: reason } })),
@@ -185,16 +173,4 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
-}
-
-export function useStore() {
-  const s = useContext(Ctx);
-  if (!s) throw new Error('useStore must be used inside StoreProvider');
-  return s;
-}
-
-export function visibleGaps(p: Project, flags: Flags, opts: { includeClosed?: boolean; includeDismissed?: boolean } = {}): Gap[] {
-  return p.gaps.filter(
-    (g) => (opts.includeClosed || g.verdict !== 'closed') && (opts.includeDismissed || !flags.dismissed[g.id]),
-  );
 }

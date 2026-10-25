@@ -12,6 +12,8 @@ export function fmtDate(iso: string) {
   return new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
+const countOf = (p: Project) => p.paperCount ?? p.papers.length;
+
 function Entry({ p, n }: { p: Project; n: number }) {
   const { flags } = useStore();
   const [x, y] = p.dims;
@@ -48,7 +50,7 @@ function Entry({ p, n }: { p: Project; n: number }) {
           </p>
           {p.status === 'ready' ? (
             <p className="entry-facts">
-              <b className="t-data">{p.papers.length}</b> papers, <b className="t-data entry-open">{open}</b> open gap{open === 1 ? '' : 's'}, an estimated{' '}
+              <b className="t-data">{countOf(p)}</b> papers, <b className="t-data entry-open">{open}</b> open gap{open === 1 ? '' : 's'}, an estimated{' '}
               <b className="t-data">{Math.round(p.coverage * 100)}%</b> of the literature found.
             </p>
           ) : (
@@ -70,7 +72,7 @@ function Entry({ p, n }: { p: Project; n: number }) {
 const EVENT_LABEL = { closed: 'Gap addressed', strengthened: 'Gap strengthened', weakened: 'Gap weakened', 'new-evidence': 'New evidence' } as const;
 
 export function Home() {
-  const { projects } = useStore();
+  const { projects, listState, reloadList, mode } = useStore();
   const events = projects
     .flatMap((p) => p.events.map((e) => ({ ...e, project: p, gap: p.gaps.find((g) => g.id === e.gapId) })))
     .sort((a, b) => b.date.localeCompare(a.date))
@@ -115,6 +117,22 @@ export function Home() {
         <h2 id="maps-h" className="t-label section-rule">
           Maps
         </h2>
+        {listState === 'loading' && projects.length === 0 && (
+          <p className="home-sub t-read" role="status">
+            Loading your maps…
+          </p>
+        )}
+        {listState === 'error' && (
+          <p className="home-sub t-read" role="alert">
+            Could not reach the server. Try again.{' '}
+            <button className="btn" onClick={reloadList}>
+              Try again
+            </button>
+          </p>
+        )}
+        {mode === 'api' && listState === 'ready' && projects.length === 0 && (
+          <p className="home-sub t-read">You have no maps yet. Map a research area to begin.</p>
+        )}
         <ol className="entries">
           {projects.map((p, i) => (
             <Entry key={p.id} p={p} n={i + 1} />

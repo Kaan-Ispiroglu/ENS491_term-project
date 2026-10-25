@@ -1,0 +1,207 @@
+"""API models. They mirror web/src/data/types.ts field for field.
+
+Serialise with `dump(model)` so the JSON uses the web's camelCase names and
+leaves out optional fields that are unset (TypeScript `field?:`).
+"""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+from pydantic.alias_generators import to_camel
+
+DimId = str
+ValueId = str
+GapKind = Literal["empty-cell", "bridge", "contradiction", "persistent"]
+Verdict = Literal["open", "partial", "closed", "unverified"]
+Goal = Literal["thesis", "grant", "related-work"]
+ProjectStatus = Literal["scoping", "building", "ready"]
+WatchKind = Literal["closed", "strengthened", "weakened", "new-evidence"]
+
+
+class Model(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="ignore")
+
+
+def dump(model: BaseModel) -> dict[str, Any]:
+    return model.model_dump(by_alias=True, exclude_none=True, mode="json")
+
+
+class DimValue(Model):
+    id: ValueId
+    label: str
+
+
+class Dimension(Model):
+    id: DimId
+    name: str
+    values: list[DimValue]
+
+
+class Paper(Model):
+    id: str
+    title: str
+    authors: str
+    year: int
+    venue: str
+    citations: int
+    open_access: bool
+    facets: dict[DimId, ValueId]
+
+
+class Quote(Model):
+    text: str
+    paper: str
+    authors: str
+    year: int
+    section: str
+    span: tuple[int, int]
+
+
+class PriorWork(Model):
+    paper: str
+    authors: str
+    year: int
+    why: str
+
+
+class Confidence(Model):
+    prior: float
+    coverage: float
+    extraction: float
+    papers_checked: int
+
+
+class StudySketch(Model):
+    data: str
+    method: str
+    baseline: str
+    metric: str
+
+
+class Gap(Model):
+    id: str
+    kind: GapKind
+    title: str
+    claim: str
+    cell: dict[DimId, ValueId] | None = None
+    verdict: Verdict
+    confidence: Confidence | None = None
+    p_open_override: float | None = None
+    detector_score: float
+    feasibility: float
+    grounds: list[str]
+    warrant: str
+    quotes: list[Quote]
+    rebuttal: PriorWork | None = None
+    closed_by: PriorWork | None = None
+    question: str
+    study: StudySketch
+    detected_on: str
+
+
+class WatchEvent(Model):
+    gap_id: str
+    date: str
+    kind: WatchKind
+    text: str
+
+
+class Project(Model):
+    id: str
+    topic: str
+    goal: Goal
+    window: tuple[int, int]
+    status: ProjectStatus
+    dims: list[Dimension]
+    papers: list[Paper]
+    gaps: list[Gap]
+    implausible: list[dict[DimId, ValueId]]
+    created_on: str
+    built_on: str | None = None
+    coverage: float
+    since_last_visit: list[str]
+    events: list[WatchEvent]
+    seed: int
+    demo: bool
+
+
+class ProjectSummary(Model):
+    """List view: a project without its papers and gaps, plus counts."""
+
+    id: str
+    topic: str
+    goal: Goal
+    window: tuple[int, int]
+    status: ProjectStatus
+    dims: list[Dimension]
+    created_on: str
+    built_on: str | None = None
+    coverage: float
+    paper_count: int
+    gap_count: int
+    open_gap_count: int
+    since_last_visit: list[str]
+    demo: bool
+
+
+# ── Request bodies ───────────────────────────────────────────────────────────
+
+
+class CreateProject(Model):
+    topic: str = Field(min_length=3, max_length=300)
+    goal: Goal = "thesis"
+    window: tuple[int, int]
+
+
+class ScopeUpdate(Model):
+    dims: list[Dimension] = Field(min_length=2, max_length=6)
+
+
+class DismissBody(Model):
+    reason: str = Field(default="", max_length=500)
+
+
+class ChallengeBody(Model):
+    doi: str = Field(min_length=3, max_length=300)
+
+
+class AssistantMessage(Model):
+    role: Literal["user", "assistant"]
+    text: str
+
+
+class AssistantRequest(Model):
+    question: str = Field(min_length=1, max_length=2000)
+    project_id: str | None = None
+    gap_id: str | None = None
+    history: list[AssistantMessage] = []
+
+
+# Reply shape from web/src/data/assistant.ts.
+
+
+class Source(Model):
+    label: str
+    to: str | None = None
+
+
+class Link(Model):
+    label: str
+    to: str
+
+
+class MapCommand(Model):
+    type: Literal["axes", "filter"]
+    x: str | None = None
+    y: str | None = None
+    kind: Literal["all", "empty-cell", "bridge", "contradiction", "persistent"] | None = None
+
+
+class Reply(Model):
+    text: str
+    sources: list[Source]
+    links: list[Link]
+    command: MapCommand | None = None
+    applied: str | None = None

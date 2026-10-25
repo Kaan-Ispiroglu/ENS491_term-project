@@ -17,3 +17,5 @@ knowledge_base/
 # web app
 node_modules/
 web/dist/
+.pytest_cache/
+data/

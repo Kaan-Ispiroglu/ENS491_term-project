@@ -112,4 +112,6 @@ export interface Project {
   events: WatchEvent[];
   seed: number;
   demo: boolean;
+  /** API mode: known before the full project (papers, gaps) has been fetched. */
+  paperCount?: number;
 }

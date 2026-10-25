@@ -1,0 +1,240 @@
+"""OpenAlex client: keyword search (channel A), semantic search (channel B),
+lookups by id, and forward citations.
+
+Every response is cached in `source_cache` by URL and parameters, so builds,
+tests and backtests are reproducible and cheap to repeat. The API key is sent
+when configured; if OpenAlex refuses it (for example before the key is
+activated), the client continues without a key and says so in `status()`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import logging
+from datetime import date, datetime, timezone
+from typing import Any, Literal
+
+import httpx
+
+from backend.config import get_settings
+from backend.store.mongo import get_db
+
+log = logging.getLogger(__name__)
+
+BASE = "https://api.openalex.org"
+SELECT = (
+    "id,doi,title,display_name,publication_year,publication_date,abstract_inverted_index,authorships,"
+    "primary_location,cited_by_count,open_access,referenced_works,type"
+)
+SearchMode = Literal["keyword", "semantic"]
+
+
+def invert_abstract(inv: dict[str, list[int]] | None) -> str:
+    if not inv:
+        return ""
+    words: dict[int, str] = {}
+    for word, positions in inv.items():
+        for pos in positions:
+            words[pos] = word
+    return " ".join(words[i] for i in sorted(words))
+
+
+def short_id(openalex_id: str) -> str:
+    """'https://openalex.org/W123' -> 'W123'."""
+    return openalex_id.rsplit("/", 1)[-1]
+
+
+def authors_display(names: list[str]) -> str:
+    """'Okafor', 'Okafor and Lind', 'Okafor et al.' using surnames, like the web demo data."""
+    surnames = [n.split()[-1] for n in names if n.strip()]
+    if not surnames:
+        return "Unknown"
+    if len(surnames) == 1:
+        return surnames[0]
+    if len(surnames) == 2:
+        return f"{surnames[0]} and {surnames[1]}"
+    return f"{surnames[0]} et al."
+
+
+def normalize(work: dict[str, Any]) -> dict[str, Any]:
+    """OpenAlex work -> the paper fields the pipeline stores."""
+    loc = work.get("primary_location") or {}
+    source = loc.get("source") or {}
+    names = [a["author"]["display_name"] for a in work.get("authorships") or [] if a.get("author")]
+    oa = work.get("open_access") or {}
+    return {
+        "id": short_id(work["id"]),
+        "doi": (work.get("doi") or "").replace("https://doi.org/", ""),
+        "title": work.get("title") or work.get("display_name") or "",
+        "abstract": invert_abstract(work.get("abstract_inverted_index")),
+        "year": work.get("publication_year") or 0,
+        "publicationDate": work.get("publication_date") or "",
+        "venue": source.get("display_name") or "",
+        "authorList": names,
+        "authors": authors_display(names),
+        "citations": work.get("cited_by_count") or 0,
+        "openAccess": bool(oa.get("is_oa")),
+        "referencedWorks": [short_id(r) for r in work.get("referenced_works") or []],
+        "type": work.get("type") or "",
+    }
+
+
+class OpenAlexError(RuntimeError):
+    pass
+
+
+class OpenAlex:
+    def __init__(self, api_key: str | None = None, use_cache: bool = True, concurrency: int = 5):
+        self.api_key = get_settings().openalex_api_key if api_key is None else api_key
+        self.key_refused = False
+        self.use_cache = use_cache
+        self._sem = asyncio.Semaphore(concurrency)
+        self.requests = 0
+        self.cost_usd = 0.0
+
+    def status(self) -> dict[str, Any]:
+        return {
+            "apiKey": bool(self.api_key) and not self.key_refused,
+            "keyRefused": self.key_refused,
+            "requests": self.requests,
+            "costUsd": round(self.cost_usd, 4),
+        }
+
+    # ── Low level ────────────────────────────────────────────────────────────
+
+    async def get(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
+        params = {k: v for k, v in params.items() if v is not None}
+        key = hashlib.sha256(json.dumps([path, params], sort_keys=True).encode()).hexdigest()
+        cache = get_db().source_cache
+        if self.use_cache:
+            hit = cache.find_one({"_id": key})
+            if hit is not None:
+                return hit["body"]
+        body = await self._fetch(path, params)
+        if self.use_cache:
+            cache.replace_one(
+                {"_id": key},
+                {"_id": key, "url": path, "params": params, "body": body, "fetchedAt": datetime.now(timezone.utc)},
+                upsert=True,
+            )
+        return body
+
+    async def _fetch(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
+        delay = 1.0
+        for attempt in range(5):
+            send = dict(params)
+            if self.api_key and not self.key_refused:
+                send["api_key"] = self.api_key
+            async with self._sem, httpx.AsyncClient(timeout=40) as client:
+                try:
+                    r = await client.get(f"{BASE}{path}", params=send)
+                except httpx.HTTPError as e:
+                    log.warning("openalex %s: %s", path, e)
+                    await asyncio.sleep(delay)
+                    delay *= 2
+                    continue
+            self.requests += 1
+            if r.status_code in (401, 403) and "api_key" in send:
+                log.warning("openalex refused the API key (not activated?); continuing without it")
+                self.key_refused = True
+                continue
+            if r.status_code == 429 or r.status_code >= 500:
+                await asyncio.sleep(float(r.headers.get("retry-after", delay)))
+                delay *= 2
+                continue
+            if r.status_code >= 400:
+                raise OpenAlexError(f"OpenAlex {path} HTTP {r.status_code}: {r.text[:300]}")
+            body = r.json()
+            cost = (body.get("meta") or {}).get("cost_usd") or 0
+            self.cost_usd += cost
+            _record_usage("openalex", cost)
+            return body
+        raise OpenAlexError(f"OpenAlex {path}: gave up after retries")
+
+    # ── Searches ─────────────────────────────────────────────────────────────
+
+    async def search(
+        self,
+        query: str,
+        *,
+        mode: SearchMode = "keyword",
+        years: tuple[int, int] | None = None,
+        until: str | None = None,
+        per_page: int = 50,
+        page: int = 1,
+        sort: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Search works. `until` (YYYY-MM-DD) restricts to papers published on or before it (backtests)."""
+        filters = []
+        if years:
+            filters.append(f"publication_year:{years[0]}-{years[1]}")
+        if until:
+            filters.append(f"to_publication_date:{until}")
+        params: dict[str, Any] = {
+            "per-page": per_page,
+            "select": SELECT,
+            "filter": ",".join(filters) or None,
+        }
+        if mode == "semantic":
+            params["search.semantic"] = query
+        else:
+            params["search"] = query
+            params["page"] = page
+            params["sort"] = sort
+        body = await self.get("/works", params)
+        return [normalize(w) for w in body.get("results") or [] if w.get("id")]
+
+    async def works(self, ids: list[str]) -> list[dict[str, Any]]:
+        """Fetch works by OpenAlex id (W...) in batches of 50."""
+        out: list[dict[str, Any]] = []
+        for i in range(0, len(ids), 50):
+            batch = [short_id(x) for x in ids[i : i + 50]]
+            body = await self.get(
+                "/works", {"filter": "openalex:" + "|".join(batch), "per-page": 50, "select": SELECT}
+            )
+            out.extend(normalize(w) for w in body.get("results") or [] if w.get("id"))
+        return out
+
+    async def by_doi(self, doi: str) -> dict[str, Any] | None:
+        doi = doi.strip().removeprefix("https://doi.org/").removeprefix("doi:")
+        body = await self.get("/works", {"filter": f"doi:{doi}", "per-page": 1, "select": SELECT})
+        results = body.get("results") or []
+        return normalize(results[0]) if results else None
+
+    async def cited_by(
+        self, work_id: str, *, per_page: int = 50, until: str | None = None, sort: str = "cited_by_count:desc"
+    ) -> list[dict[str, Any]]:
+        """Forward citations: works that cite `work_id`."""
+        filters = [f"cites:{short_id(work_id)}"]
+        if until:
+            filters.append(f"to_publication_date:{until}")
+        body = await self.get(
+            "/works", {"filter": ",".join(filters), "per-page": per_page, "select": SELECT, "sort": sort}
+        )
+        return [normalize(w) for w in body.get("results") or [] if w.get("id")]
+
+
+def _record_usage(service: str, cost: float) -> None:
+    day = date.today().isoformat()
+    get_db().usage.update_one(
+        {"_id": f"{service}:{day}"},
+        {"$inc": {"calls": 1, "costUsd": cost}, "$set": {"service": service, "day": day}},
+        upsert=True,
+    )
+
+
+_client: OpenAlex | None = None
+
+
+def get_openalex() -> OpenAlex:
+    global _client
+    if _client is None:
+        _client = OpenAlex()
+    return _client
+
+
+def set_openalex(client: OpenAlex) -> None:
+    global _client
+    _client = client

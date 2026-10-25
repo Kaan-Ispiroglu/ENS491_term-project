@@ -4,7 +4,9 @@ import { DepthLegend, FieldMap, cellRef } from '../components/FieldMap';
 import { Icon } from '../components/Icon';
 import { KIND_LABEL, KIND_PLURAL, KindGlyph, Probability, VerdictStamp } from '../components/Marks';
 import { cellKey, countCells, gapProbability, rankGap } from '../data/generate';
+import { pendingView } from '../components/Pending';
 import { useStore, visibleGaps } from '../data/store';
+import { useProject } from '../data/useProject';
 import type { Gap, GapKind, Project } from '../data/types';
 import { GOAL_LABEL } from './Home';
 import { NotFound } from './NotFound';
@@ -20,8 +22,9 @@ const FILTERS: Array<{ id: 'all' | GapKind; label: string }> = [
 
 export function MapView() {
   const { id } = useParams();
-  const { project } = useStore();
-  const p = project(id);
+  const { p, state, retry } = useProject(id);
+  const pending = pendingView(state, retry);
+  if (pending) return pending;
   if (!p) return <NotFound />;
   if (p.status === 'scoping') return <Navigate to={`/p/${p.id}/scope`} replace />;
   if (p.status === 'building') return <Navigate to={`/p/${p.id}/build`} replace />;
@@ -29,7 +32,7 @@ export function MapView() {
 }
 
 function Workspace({ p }: { p: Project }) {
-  const { flags, mapCommand } = useStore();
+  const { flags, mapCommand, visit } = useStore();
   const nav = useNavigate();
   const [xId, setX] = useState(p.dims[0].id);
   const [yId, setY] = useState(p.dims[1].id);
@@ -39,6 +42,10 @@ function Workspace({ p }: { p: Project }) {
   const [showClosed, setShowClosed] = useState(false);
   const [noteOpen, setNoteOpen] = useState(p.sinceLastVisit.length > 0);
   const lastSeq = useRef(mapCommand?.seq ?? 0);
+
+  useEffect(() => {
+    visit(p.id);
+  }, [p.id]);
 
   // Instructions from the research assistant ("compare by language", "show only conflicts").
   useEffect(() => {

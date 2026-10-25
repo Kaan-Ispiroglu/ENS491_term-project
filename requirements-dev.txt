@@ -1,0 +1,5 @@
+# Test and development tooling. Install with: pip install -r requirements-dev.txt
+-r requirements.txt
+pytest>=8.3
+respx>=0.21
+matplotlib>=3.9

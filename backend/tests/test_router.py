@@ -1,0 +1,123 @@
+"""LLM router: caching, fallback, schema checks, cool-downs. No network."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from dataclasses import dataclass, field
+from typing import Any
+
+import pytest
+
+from backend.llm.router import LLMError, LLMRouter, RateLimited, Unavailable, parse_json
+
+SCHEMA = {
+    "type": "object",
+    "properties": {"ok": {"type": "boolean"}},
+    "required": ["ok"],
+}
+
+
+@dataclass
+class Scripted:
+    """A provider that replays a list of outcomes: a string (returned) or an exception (raised)."""
+
+    name: str
+    outcomes: list[Any]
+    model: str = "scripted-1"
+    calls: int = 0
+    seen: list[str] = field(default_factory=list)
+
+    async def complete(self, system: str, prompt: str, schema: dict | None, temperature: float) -> str:
+        self.calls += 1
+        self.seen.append(prompt)
+        out = self.outcomes.pop(0) if len(self.outcomes) > 1 else self.outcomes[0]
+        if isinstance(out, Exception):
+            raise out
+        return out
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def test_cache_hit_avoids_provider_call():
+    provider = Scripted("a", ['{"ok": true}'])
+    router = LLMRouter([provider])
+
+    first = run(router.json(task="t.one", system="s", prompt="p", schema=SCHEMA))
+    second = run(router.json(task="t.one", system="s", prompt="p", schema=SCHEMA))
+
+    assert first == second == {"ok": True}
+    assert provider.calls == 1
+    assert router.cache_hits == 1
+
+
+def test_cache_key_includes_task_and_prompt():
+    provider = Scripted("a", ['{"ok": true}', '{"ok": false}'])
+    router = LLMRouter([provider])
+
+    run(router.json(task="t.one", system="s", prompt="p", schema=SCHEMA))
+    other = run(router.json(task="t.one", system="s", prompt="q", schema=SCHEMA))
+
+    assert other == {"ok": False}
+    assert provider.calls == 2
+
+
+def test_rate_limit_falls_back_to_second_provider():
+    first = Scripted("a", [RateLimited("a 429", retry_after=0)])
+    second = Scripted("b", ['{"ok": true}'])
+    router = LLMRouter([first, second])
+
+    result = run(router.json(task="t.rl", system="s", prompt="p", schema=SCHEMA))
+
+    assert result == {"ok": True}
+    assert first.calls == 1
+    assert second.calls == 1
+
+
+def test_invalid_json_falls_back_to_second_provider():
+    first = Scripted("a", ["this is not json"])
+    second = Scripted("b", ['```json\n{"ok": true}\n```'])
+    router = LLMRouter([first, second])
+
+    assert run(router.json(task="t.json", system="s", prompt="p", schema=SCHEMA)) == {"ok": True}
+    assert first.calls == 1 and second.calls == 1
+
+
+def test_schema_violation_falls_back_to_second_provider():
+    first = Scripted("a", ['{"ok": "yes"}'])
+    second = Scripted("b", ['{"ok": false}'])
+    router = LLMRouter([first, second])
+
+    assert run(router.json(task="t.schema", system="s", prompt="p", schema=SCHEMA)) == {"ok": False}
+    assert first.calls == 1
+
+
+def test_unavailable_provider_cools_down_for_an_hour():
+    dead = Scripted("dead", [Unavailable("dead HTTP 402")])
+    alive = Scripted("alive", ['{"ok": true}'])
+    router = LLMRouter([dead, alive])
+
+    run(router.json(task="t.dead", system="s", prompt="p1", schema=SCHEMA))
+    run(router.json(task="t.dead", system="s", prompt="p2", schema=SCHEMA))
+
+    assert dead.calls == 1  # never tried again while cooling down
+    assert alive.calls == 2
+    assert router._ordered()[0] is alive
+    assert router.status()["dead"]["coolingDown"] > 3000
+
+
+def test_all_providers_failing_raises_llm_error():
+    router = LLMRouter([Scripted("a", [LLMError("boom")])])
+
+    with pytest.raises(LLMError, match="all providers failed"):
+        run(router.json(task="t.fail", system="s", prompt="p", schema=SCHEMA, attempts=1))
+
+
+def test_parse_json_tolerates_fences_and_prose():
+    assert parse_json('```json\n{"a": 1}\n```') == {"a": 1}
+    assert parse_json('Here you go: {"a": 2} hope it helps') == {"a": 2}
+    assert parse_json(json.dumps({"a": [1, 2]})) == {"a": [1, 2]}
+    with pytest.raises(json.JSONDecodeError):
+        parse_json("no object here")

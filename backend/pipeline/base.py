@@ -1,0 +1,147 @@
+"""What every pipeline stage receives, and the shared helpers stages use.
+
+A stage is `async def run(ctx: StageContext) -> None`. It reads its inputs from
+MongoDB (papers, gaps, the project), writes its outputs back, and reports
+progress through ctx. Stages must be idempotent: a resumed build runs an
+unfinished stage again from the start, so a stage first clears or overwrites
+what it produces.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any, Awaitable, Callable
+
+from pymongo.database import Database
+
+from backend.config import Settings
+from backend.llm.router import LLMRouter
+from backend.sources.openalex import OpenAlex
+
+Emit = Callable[[str, dict[str, Any]], Awaitable[None]]
+
+
+@dataclass
+class StageContext:
+    project: dict[str, Any]
+    db: Database
+    llm: LLMRouter
+    openalex: OpenAlex
+    settings: Settings
+    emit: Emit
+    build_id: str = ""
+    # Restrict every search to papers published on or before this date (backtests).
+    until: str | None = None
+    counters: dict[str, int] = field(default_factory=dict)
+
+    @property
+    def project_id(self) -> str:
+        return self.project["_id"]
+
+    @property
+    def dims(self) -> list[dict[str, Any]]:
+        return self.project["dims"]
+
+    @property
+    def window(self) -> tuple[int, int]:
+        w = self.project["window"]
+        return int(w[0]), int(w[1])
+
+    async def log(self, text: str) -> None:
+        await self.emit("log", {"text": text})
+
+    async def count(self, **values: int) -> None:
+        """Update build counters: found, mapped, gaps, checked."""
+        self.counters.update(values)
+        await self.emit("counters", dict(self.counters))
+
+    async def snapshot(self) -> None:
+        """Emit the year histogram and the cell counts of the first two dimensions so far.
+
+        Years count every paper found (relevant or not yet screened); cells count
+        papers placed on both of the first two dimensions.
+        """
+        years: dict[str, int] = {}
+        cells: dict[str, int] = {}
+        x, y = (self.dims + [{}, {}])[:2]
+        for p in self.db.papers.find(
+            {"projectId": self.project_id, "relevant": {"$ne": False}}, {"year": 1, "facets": 1}
+        ):
+            if p.get("year"):
+                years[str(p["year"])] = years.get(str(p["year"]), 0) + 1
+            f = p.get("facets") or {}
+            if x and y and f.get(x["id"]) and f.get(y["id"]):
+                k = f"{f[x['id']]}|{f[y['id']]}"
+                cells[k] = cells.get(k, 0) + 1
+        await self.emit("years", {"counts": years})
+        if x and y:
+            await self.emit("cells", {"x": x["id"], "y": y["id"], "counts": cells})
+
+    def papers(self, query: dict[str, Any] | None = None, **projection: int) -> list[dict[str, Any]]:
+        q = {"projectId": self.project_id, **(query or {})}
+        return list(self.db.papers.find(q, projection or None))
+
+    def relevant_papers(self) -> list[dict[str, Any]]:
+        return self.papers({"relevant": True})
+
+    def mapped_papers(self) -> list[dict[str, Any]]:
+        """Relevant papers with at least two facet values: the ones on the map."""
+        return [p for p in self.relevant_papers() if len(p.get("facets") or {}) >= 2]
+
+    def update_project(self, **fields: Any) -> None:
+        self.db.projects.update_one({"_id": self.project_id}, {"$set": fields})
+        self.project.update(fields)
+
+
+def now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def today() -> str:
+    return now().date().isoformat()
+
+
+def dim_value_label(dims: list[dict[str, Any]], dim_id: str, value_id: str) -> str:
+    for d in dims:
+        if d["id"] == dim_id:
+            for v in d["values"]:
+                if v["id"] == value_id:
+                    return v["label"]
+    return value_id
+
+
+def dim_name(dims: list[dict[str, Any]], dim_id: str) -> str:
+    return next((d["name"] for d in dims if d["id"] == dim_id), dim_id)
+
+
+def find_span(source: str, quote: str) -> tuple[int, int] | None:
+    """Exact character span of `quote` in `source`, or None.
+
+    Only an exact substring counts (CLAUDE.md: every quote shown to users must
+    be an exact substring of the source). Surrounding whitespace and a trailing
+    full stop the model may add or drop are trimmed first; nothing else is
+    normalised.
+    """
+    q = quote.strip()
+    if len(q) < 12:
+        return None
+    for candidate in (q, q.rstrip(".")):
+        i = source.find(candidate)
+        if i != -1:
+            return i, i + len(candidate)
+    return None
+
+
+_WORD = re.compile(r"[a-z0-9]+")
+
+
+def tokens(text: str) -> set[str]:
+    return set(_WORD.findall(text.lower()))
+
+
+def cite_label(paper: dict[str, Any]) -> str:
+    """Reference-list entry used in reports and assistant sources."""
+    venue = f" {paper['venue']}." if paper.get("venue") else ""
+    return f"{paper.get('authors', 'Unknown')} ({paper.get('year', 'n.d.')}). {paper.get('title', '')}.{venue}"

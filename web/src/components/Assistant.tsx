@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { api, NETWORK_ERROR } from '../api/client';
 import { answer, SUGGESTIONS, type Reply } from '../data/assistant';
 import { useStore } from '../data/store';
 import type { Gap, Project } from '../data/types';
@@ -45,7 +46,7 @@ interface Props {
 }
 
 export function Assistant({ open, onClose, project, gap }: Props) {
-  const { projects, sendMapCommand } = useStore();
+  const { projects, sendMapCommand, mode } = useStore();
   const key = gap ? `gap:${gap.id}` : project ? `map:${project.id}` : 'home';
   const [threads, setThreads] = useState<Record<string, Message[]>>({});
   const [draft, setDraft] = useState('');
@@ -77,12 +78,20 @@ export function Assistant({ open, onClose, project, gap }: Props) {
     setThreads((t) => ({ ...t, [key]: [...(t[key] ?? []), { id, role: 'user', text: q }] }));
     setDraft('');
     setThinking(true);
-    window.setTimeout(() => {
-      const reply = answer(q, { projects, project, gap });
+    const finish = (reply: Reply) => {
       if (reply.command && project) sendMapCommand(reply.command);
       setThreads((t) => ({ ...t, [key]: [...(t[key] ?? []), { id: id + 1, role: 'assistant', text: reply.text, reply }] }));
       setThinking(false);
-    }, 650);
+    };
+    if (mode === 'api') {
+      const history = messages.map((m) => ({ role: m.role, text: m.text }));
+      api
+        .ask({ question: q, projectId: project?.id, gapId: gap?.id, history })
+        .then((r) => finish({ ...r, sources: r.sources ?? [], links: r.links ?? [] }))
+        .catch((e) => finish({ text: e instanceof Error ? e.message : NETWORK_ERROR, sources: [], links: [] }));
+      return;
+    }
+    window.setTimeout(() => finish(answer(q, { projects, project, gap })), 650);
   }
 
   function submit(e: FormEvent) {
@@ -182,7 +191,7 @@ export function Assistant({ open, onClose, project, gap }: Props) {
           }}
         />
         <div className="as-input-row">
-          <span className="as-note">Demo answers, computed from the map’s data.</span>
+          <span className="as-note">{mode === 'api' ? 'Answers use only the data of the map in view.' : 'Demo answers, computed from the map’s data.'}</span>
           <button className="btn btn-primary" type="submit" disabled={!draft.trim() || thinking}>
             Ask
           </button>

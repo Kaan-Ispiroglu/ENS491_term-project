@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { slug } from '../data/generate';
+import { pendingView } from '../components/Pending';
 import { useStore } from '../data/store';
+import { useProject } from '../data/useProject';
 import type { Dimension } from '../data/types';
 import { NotFound } from './NotFound';
 import './scope.css';
@@ -16,17 +18,21 @@ function uid(base: string, taken: string[]) {
 
 export function Scope() {
   const { id } = useParams();
-  const { project, updateDims, startBuild } = useStore();
-  const p = project(id);
+  const { updateDims, startBuild } = useStore();
+  const { p, state, retry } = useProject(id);
   const nav = useNavigate();
   const [dims, setDims] = useState<Dimension[]>(() => (p ? structuredClone(p.dims) : []));
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState('');
 
   useEffect(() => {
     if (p) setDims(structuredClone(p.dims));
     // Only reset when switching projects, not on every store update.
   }, [p?.id]);
 
+  const pending = pendingView(state, retry, 'the dimensions');
+  if (pending) return pending;
   if (!p) return <NotFound />;
 
   const edit = (i: number, fn: (d: Dimension) => Dimension) => setDims((ds) => ds.map((d, j) => (j === i ? fn(structuredClone(d)) : d)));
@@ -49,11 +55,18 @@ export function Scope() {
     setDrafts((s) => ({ ...s, [dims[i].id]: '' }));
   }
 
-  function build() {
-    if (!p || problems.length) return;
-    updateDims(p.id, dims);
-    startBuild(p.id);
-    nav(`/p/${p.id}/build`);
+  async function build() {
+    if (!p || problems.length || busy) return;
+    setBusy(true);
+    setFailure('');
+    try {
+      await updateDims(p.id, dims);
+      await startBuild(p.id);
+      nav(`/p/${p.id}/build`);
+    } catch (e) {
+      setFailure(e instanceof Error ? e.message : 'Could not reach the server. Try again.');
+      setBusy(false);
+    }
   }
 
   return (
@@ -156,14 +169,18 @@ export function Scope() {
           <span>{axisCells} cells on the map</span>
           <span>{combos.toLocaleString()} combinations in total</span>
         </div>
-        {problems.length > 0 ? (
+        {failure ? (
+          <p className="scope-problem" role="alert">
+            {failure}
+          </p>
+        ) : problems.length > 0 ? (
           <p className="scope-problem" role="status">
             {problems[0]}
           </p>
         ) : (
           <p className="scope-ok">The first two dimensions become the map’s columns and rows. You can switch axes later.</p>
         )}
-        <button className="btn btn-mark btn-lg" onClick={build} disabled={problems.length > 0}>
+        <button className="btn btn-mark btn-lg" onClick={build} disabled={problems.length > 0 || busy}>
           Build the map <Icon name="forward" />
         </button>
       </footer>

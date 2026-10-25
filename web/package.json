@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "dev:demo": "VITE_DEMO=1 vite",
     "e2e": "node e2e/run.mjs"
   },
   "dependencies": {

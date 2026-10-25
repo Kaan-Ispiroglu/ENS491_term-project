@@ -1,0 +1,16 @@
+.git
+.github
+.venv
+venv
+.env
+.env.*
+!.env.example
+data
+eval
+docs
+web/node_modules
+web/dist
+web/e2e
+backend/tests
+**/__pycache__
+**/*.pyc

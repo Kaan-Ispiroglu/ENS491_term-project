@@ -1,0 +1,360 @@
+"""Candidate gaps: unstudied combinations on every dimension pair, and recurring limitations."""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+import os
+from collections import Counter, defaultdict
+from typing import Any
+
+import numpy as np
+
+from backend.llm.prompts import system
+from backend.pipeline.base import StageContext, dim_name, dim_value_label as _label, find_span, today
+from backend.pipeline.confidence import UNCHECKED_P
+from backend.pipeline.factorize import factorization_scores
+
+log = logging.getLogger(__name__)
+
+MAX_STORED = 60
+PLAUSIBILITY_TOP = 40
+LIMITATION_CHUNK = 100
+MIN_VALUE_PAPERS = 2
+MIN_GROUP_PAPERS = 3
+MIN_GROUP_YEARS = 2
+MAX_QUOTES = 6
+
+PLAUSIBILITY_SCHEMA = {
+    "type": "object",
+    "properties": {"implausible": {"type": "array", "items": {"type": "integer"}}},
+    "required": ["implausible"],
+}
+LIMITATIONS_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "groups": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"label": {"type": "string"}, "members": {"type": "array", "items": {"type": "integer"}}},
+                "required": ["label", "members"],
+            },
+        }
+    },
+    "required": ["groups"],
+}
+
+
+def gap_id(project_id: str, key: list[tuple[str, str]] | str) -> str:
+    """Stable across rebuilds, unique across projects."""
+    raw = project_id + "|" + (key if isinstance(key, str) else "|".join(f"{a}={b}" for a, b in sorted(key)))
+    return "g-" + hashlib.sha1(raw.encode()).hexdigest()[:10]
+
+
+def _norm(a: np.ndarray) -> np.ndarray:
+    m = a.max() if a.size else 0
+    return a / m if m > 0 else a
+
+
+def detector_mode() -> str:
+    mode = os.environ.get("DETECTOR", "blend").strip().lower()
+    return mode if mode in {"neighbour", "factorization", "blend"} else "blend"
+
+
+def blend_score(neighbour: float, factorization: float, mode: str | None = None) -> float:
+    mode = mode or detector_mode()
+    if mode == "neighbour":
+        return neighbour
+    if mode == "factorization":
+        return factorization
+    return 0.5 * neighbour + 0.5 * factorization
+
+
+# ── Unstudied combinations ───────────────────────────────────────────────────
+
+
+def find_cells(
+    papers: list[dict[str, Any]], dims: list[dict[str, Any]], recent_from: int, implausible: list[dict[str, str]]
+) -> list[dict[str, Any]]:
+    """Zero cells of every dimension pair with raw neighbour and factorization scores (normalised over all pairs)."""
+    known = {frozenset(h.items()) for h in implausible}
+    years = [p["year"] for p in papers if p.get("year")]
+    share_all = sum(y >= recent_from for y in years) / len(years) if years else 0.0
+    cells: list[dict[str, Any]] = []
+    for i in range(len(dims)):
+        for j in range(i + 1, len(dims)):
+            a, b = dims[i], dims[j]
+            ia = {v["id"]: k for k, v in enumerate(a["values"])}
+            ib = {v["id"]: k for k, v in enumerate(b["values"])}
+            counts = np.zeros((len(ia), len(ib)))
+            tot_a, tot_b = Counter(), Counter()
+            rec_a, rec_b = Counter(), Counter()
+            oa_a, oa_b = Counter(), Counter()
+            for p in papers:
+                f = p.get("facets") or {}
+                va, vb = f.get(a["id"]), f.get(b["id"])
+                recent = bool(p.get("year") and p["year"] >= recent_from)
+                if va in ia:
+                    tot_a[va] += 1
+                    rec_a[va] += recent
+                    oa_a[va] += bool(p.get("openAccess"))
+                if vb in ib:
+                    tot_b[vb] += 1
+                    rec_b[vb] += recent
+                    oa_b[vb] += bool(p.get("openAccess"))
+                if va in ia and vb in ib:
+                    counts[ia[va], ib[vb]] += 1
+            if counts.sum() == 0:
+                continue
+            rows, cols = counts.sum(axis=1), counts.sum(axis=0)
+            max_nb = max(1.0, rows.max(), cols.max())
+            pred = factorization_scores(counts)
+            for va, ra in ia.items():
+                for vb, cb in ib.items():
+                    if counts[ra, cb] > 0 or tot_a[va] < MIN_VALUE_PAPERS or tot_b[vb] < MIN_VALUE_PAPERS:
+                        continue
+                    if frozenset({(a["id"], va), (b["id"], vb)}) in known:
+                        continue
+                    density = (rows[ra] + cols[cb]) / (2 * max_nb)
+                    n_nb = tot_a[va] + tot_b[vb]
+                    share_nb = (rec_a[va] + rec_b[vb]) / n_nb
+                    growth = min(max(share_nb / share_all if share_all > 0 else 1.0, 0.5), 1.5) / 1.5
+                    oa = (oa_a[va] + oa_b[vb]) / n_nb
+                    cells.append(
+                        {
+                            "dimA": a["id"], "valA": va, "dimB": b["id"], "valB": vb,
+                            "neighbour": density * growth,
+                            "factorization": float(pred[ra, cb]),
+                            "density": float(density),
+                            "rowCount": int(rows[ra]), "colCount": int(cols[cb]),
+                            "pairTotal": int(counts.sum()),
+                            "feasibility": float(min(1.0, max(0.0, 0.3 + 0.4 * density + 0.3 * oa))),
+                        }
+                    )
+    if cells:
+        nb = _norm(np.array([c["neighbour"] for c in cells]))
+        fa = _norm(np.array([c["factorization"] for c in cells]))
+        mode = detector_mode()
+        for c, n, f in zip(cells, nb, fa):
+            c["neighbour"], c["factorization"] = float(n), float(f)
+            c["score"] = float(blend_score(n, f, mode))
+    cells.sort(key=lambda c: (-c["score"], c["dimA"], c["valA"], c["dimB"], c["valB"]))
+    return cells
+
+
+async def filter_implausible(ctx: StageContext, cells: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """One batched model call over the top cells; failures keep everything."""
+    top = cells[:PLAUSIBILITY_TOP]
+    if not top:
+        return cells, []
+    dims = ctx.dims
+    lines = "\n".join(
+        f"{n}. {dim_name(dims, c['dimA'])}: {_label(dims, c['dimA'], c['valA'])} × "
+        f"{dim_name(dims, c['dimB'])}: {_label(dims, c['dimB'], c['valB'])}"
+        for n, c in enumerate(top, 1)
+    )
+    body = (
+        "A literature map of a research field has these combinations of two properties that no paper "
+        "covers yet. List the numbers of combinations that cannot be meaningful research (impossible, "
+        "contradictory or nonsensical). Keep any combination that someone could plausibly study."
+    )
+    try:
+        out = await ctx.llm.json(
+            task="detect.plausibility",
+            system=system("detect.plausibility", body),
+            prompt=f"Field: {ctx.project.get('topic', '')}\n\nCombinations:\n{lines}",
+            schema=PLAUSIBILITY_SCHEMA,
+        )
+        bad = {int(i) for i in out.get("implausible", []) if 1 <= int(i) <= len(top)}
+    except Exception as e:
+        log.warning("plausibility check failed, keeping every combination: %s", e)
+        return cells, []
+    dropped = [top[i - 1] for i in sorted(bad)]
+    gone = {id(c) for c in dropped}
+    return [c for c in cells if id(c) not in gone], [
+        {c["dimA"]: c["valA"], c["dimB"]: c["valB"]} for c in dropped
+    ]
+
+
+def cell_gap(ctx: StageContext, c: dict[str, Any]) -> dict[str, Any]:
+    dims = ctx.dims
+    la, lb = _label(dims, c["dimA"], c["valA"]), _label(dims, c["dimB"], c["valB"])
+    na, nb = dim_name(dims, c["dimA"]), dim_name(dims, c["dimB"])
+    la_l, lb_l = la.lower(), lb.lower()
+    cell = {c["dimA"]: c["valA"], c["dimB"]: c["valB"]}
+    return {
+        "id": gap_id(ctx.project_id, list(cell.items())),
+        "kind": "empty-cell",
+        "title": f"{la} × {lb}",
+        "claim": f"No paper in the map combines {la_l} with {lb_l}.",
+        "cell": cell,
+        "cells2d": True,
+        "detectorScore": c["score"],
+        "scores": {"neighbour": c["neighbour"], "factorization": c["factorization"]},
+        "feasibility": c["feasibility"],
+        "grounds": [
+            f"{c['rowCount']} papers use {la_l} elsewhere in the map.",
+            f"{c['colCount']} papers cover {lb_l} with other {na.lower()} values.",
+            f"0 of {c['pairTotal']} papers placed on both {na.lower()} and {nb.lower()} combine the two.",
+        ],
+        "warrant": "Both neighbouring areas are active, so the empty combination is unlikely to be an accident of interest.",
+        "quotes": [],
+        "question": f"What does {la_l} find when applied to {lb_l}, and what has to change for it to work there?",
+        "study": {
+            "data": f"An existing {lb_l} benchmark from the dense neighbouring cells",
+            "method": f"Apply {la_l} as published, then adapt it",
+            "baseline": f"The strongest approach already used for {lb_l}",
+            "metric": f"The metric the {lb_l} papers already report",
+        },
+    }
+
+
+# ── Recurring limitations ────────────────────────────────────────────────────
+
+
+def _verified_quote(p: dict[str, Any], lim: dict[str, Any]) -> dict[str, Any] | None:
+    """The limitation as a quote with its span, only if it is an exact substring of the paper's text."""
+    title, abstract = p.get("title") or "", p.get("abstract") or ""
+    text = (lim.get("text") or "").strip()
+    span = lim.get("span") or []
+    for source in (title + "\n" + abstract, abstract):
+        if len(span) == 2 and source[span[0] : span[1]] == lim.get("text"):
+            return {"text": lim["text"], "span": (int(span[0]), int(span[1])), "src": source}
+    for source in (title + "\n" + abstract, abstract):
+        found = find_span(source, text)
+        if found:
+            return {"text": source[found[0] : found[1]], "span": found, "src": source}
+    return None
+
+
+async def group_limitations(ctx: StageContext, papers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    items: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    for p in papers:
+        if not p.get("year"):
+            continue
+        for lim in p.get("limitations") or []:
+            q = _verified_quote(p, lim)
+            if q:
+                items.append((p, q))
+    out: list[dict[str, Any]] = []
+    for start in range(0, len(items), LIMITATION_CHUNK):
+        chunk = items[start : start + LIMITATION_CHUNK]
+        numbered = "\n".join(f"{n}. {q['text']}" for n, (_, q) in enumerate(chunk, 1))
+        body = (
+            "Below are limitations that papers in one research field state about their own work. Group the "
+            "ones that describe the same underlying limitation. Give each group a short plain label (under "
+            "ten words) and the numbers of its members. Leave out limitations that do not repeat."
+        )
+        try:
+            res = await ctx.llm.json(
+                task="detect.limitations",
+                system=system("detect.limitations", body),
+                prompt=f"Field: {ctx.project.get('topic', '')}\n\nLimitations:\n{numbered}",
+                schema=LIMITATIONS_SCHEMA,
+            )
+        except Exception as e:
+            log.warning("limitation grouping failed: %s", e)
+            continue
+        for g in res.get("groups", []):
+            idx = sorted({int(i) - 1 for i in g.get("members", []) if 1 <= int(i) <= len(chunk)})
+            members = [chunk[i] for i in idx]
+            by_paper: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
+            for p, q in members:
+                by_paper.setdefault(p["id"], (p, q))
+            ys = [p["year"] for p, _ in by_paper.values()]
+            if len(by_paper) >= MIN_GROUP_PAPERS and len(set(ys)) >= MIN_GROUP_YEARS and g.get("label", "").strip():
+                out.append({"label": g["label"].strip().rstrip("."), "members": list(by_paper.values())})
+    return out
+
+
+def limitation_gap(ctx: StageContext, g: dict[str, Any]) -> dict[str, Any]:
+    members = g["members"]
+    n = len(members)
+    years = sorted(p["year"] for p, _ in members)
+    span = years[-1] - years[0]
+    score = 0.6 * min(1.0, n / 8) + 0.4 * min(1.0, span / 6)
+    cell = None
+    best = (0.0, None)
+    for d in ctx.dims:
+        c = Counter((p.get("facets") or {}).get(d["id"]) for p, _ in members)
+        c.pop(None, None)
+        if c:
+            v, k = c.most_common(1)[0]
+            if k / n > 0.5 and k / n > best[0]:
+                best = (k / n, (d["id"], v))
+    if best[1]:
+        cell = {best[1][0]: best[1][1]}
+    label = g["label"]
+    quotes = [
+        {"text": q["text"], "paper": p.get("title", ""), "authors": p.get("authors", ""), "year": p["year"],
+         "section": "Abstract", "span": list(q["span"])}
+        for p, q in sorted(members, key=lambda m: (m[0]["year"], m[0]["id"]))[:MAX_QUOTES]
+    ]
+    key = f"persistent|{label.lower()}" + ("|" + "=".join(next(iter(cell.items()))) if cell else "")
+    return {
+        "id": gap_id(ctx.project_id, key),
+        "kind": "persistent",
+        "title": label,
+        "claim": f"Papers from {years[0]} to {years[-1]} keep reporting the same limitation: {label.lower()}.",
+        **({"cell": cell} if cell else {}),
+        "cells2d": False,
+        "detectorScore": score,
+        "feasibility": 0.5,
+        "grounds": [
+            f"{n} papers state this limitation.",
+            f"The papers were published between {years[0]} and {years[-1]}.",
+        ],
+        "warrant": "A limitation that papers keep reporting across several years suggests the problem has not been solved.",
+        "quotes": quotes,
+        "question": f"What would it take to remove this limitation: {label.lower()}?",
+        "study": {
+            "data": "The benchmarks of the papers that report the limitation",
+            "method": "A method designed to address the limitation directly",
+            "baseline": "The strongest method among those papers",
+            "metric": "The measure on which those papers report the limitation",
+        },
+    }
+
+
+# ── Stage ────────────────────────────────────────────────────────────────────
+
+
+async def run(ctx: StageContext) -> None:
+    papers = ctx.mapped_papers()
+    dims = ctx.dims
+    existing = list(ctx.db.gaps.find({"projectId": ctx.project_id}, {"watched": 1, "dismissed": 1}))
+    user_state = {g["_id"]: (bool(g.get("watched")), g.get("dismissed")) for g in existing}
+
+    recent_from = ctx.window[1] - 2
+    cells = find_cells(papers, dims, recent_from, ctx.project.get("implausible") or [])
+    cells, dropped = await filter_implausible(ctx, cells)
+    if dropped:
+        ctx.update_project(implausible=(ctx.project.get("implausible") or []) + dropped)
+    groups = await group_limitations(ctx, papers)
+
+    gaps = [cell_gap(ctx, c) for c in cells] + [limitation_gap(ctx, g) for g in groups]
+    seen: dict[str, dict[str, Any]] = {}
+    for g in gaps:
+        if g["id"] not in seen or g["detectorScore"] > seen[g["id"]]["detectorScore"]:
+            seen[g["id"]] = g
+    final = sorted(seen.values(), key=lambda g: (-g["detectorScore"], g["id"]))[:MAX_STORED]
+    on = today()
+    for g in final:
+        g["projectId"] = ctx.project_id
+        g["_id"] = g["id"]
+        g["verdict"] = "unverified"
+        g["detectedOn"] = on
+        g["rank"] = g["detectorScore"] * UNCHECKED_P * (0.5 + g["feasibility"] / 2)
+        g["watched"], g["dismissed"] = user_state.get(g["id"], (False, None))
+
+    ctx.db.gaps.delete_many({"projectId": ctx.project_id})
+    if final:
+        ctx.db.gaps.insert_many(final)
+    await ctx.count(gaps=len(final))
+    n_cells = sum(g["kind"] == "empty-cell" for g in final)
+    n_lim = len(final) - n_cells
+    await ctx.log(
+        f"Found {n_cells} unstudied combination{'' if n_cells == 1 else 's'} and "
+        f"{n_lim} recurring limitation{'' if n_lim == 1 else 's'}"
+    )
