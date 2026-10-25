@@ -218,6 +218,32 @@ class OpenAlex:
         body = await self.get("/works", params)
         return [normalize(w) for w in body.get("results") or [] if w.get("id")]
 
+    @staticmethod
+    def _filter(years: tuple[int, int] | None, until: str | None) -> str | None:
+        filters = []
+        if years:
+            filters.append(f"publication_year:{years[0]}-{years[1]}")
+        if until:
+            filters.append(f"to_publication_date:{until}")
+        return ",".join(filters) or None
+
+    async def count(
+        self, query: str, *, mode: SearchMode = "keyword", years: tuple[int, int] | None = None, until: str | None = None
+    ) -> int:
+        """How many works match, from the response's `meta.count` (one tiny request)."""
+        params: dict[str, Any] = {"per-page": 1, "select": "id", "filter": self._filter(years, until)}
+        params["search.semantic" if mode == "semantic" else "search"] = query
+        body = await self.get("/works", params)
+        return int((body.get("meta") or {}).get("count") or 0)
+
+    async def year_counts(self, query: str, *, years: tuple[int, int] | None = None) -> dict[str, int]:
+        """Works matching a keyword query per publication year."""
+        body = await self.get(
+            "/works",
+            {"search": query, "group_by": "publication_year", "filter": self._filter(years, None)},
+        )
+        return {str(g["key"]): int(g["count"]) for g in body.get("group_by") or [] if g.get("key")}
+
     async def works(self, ids: list[str]) -> list[dict[str, Any]]:
         """Fetch works by OpenAlex id (W...) in batches of 50."""
         out: list[dict[str, Any]] = []

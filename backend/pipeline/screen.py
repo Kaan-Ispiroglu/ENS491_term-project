@@ -34,7 +34,8 @@ SCHEMA = {
 
 _SYSTEM = """
 Decide for each numbered paper whether it is about the research topic: its main subject is the topic,
-not merely a passing mention or a shared general technique. Judge only from the title and abstract.
+not merely a passing mention or a shared general technique. If the prompt lists kinds of papers to leave
+out, papers of those kinds are not relevant. Judge only from the title and abstract.
 Return one result per paper with its number as "id", a boolean "relevant", and a "why" of at most
 one short sentence.
 """
@@ -44,7 +45,9 @@ def _prompt(ctx: StageContext, batch: list[dict[str, Any]]) -> str:
     items = "\n\n".join(
         f"[{i}] {p['title']}\n{p['abstract'][:ABSTRACT_CHARS]}" for i, p in enumerate(batch)
     )
-    return f"Topic: {ctx.project['topic']}\nGoal: {ctx.project.get('goal') or ''}\n\nPapers:\n\n{items}"
+    exclude = [str(x) for x in ctx.project.get("exclude") or [] if str(x).strip()]
+    left_out = f"Not relevant: papers of these kinds, even on the topic: {'; '.join(exclude)}\n" if exclude else ""
+    return f"Topic: {ctx.project['topic']}\nGoal: {ctx.project.get('goal') or ''}\n{left_out}\nPapers:\n\n{items}"
 
 
 async def _screen_batch(ctx: StageContext, batch: list[dict[str, Any]]) -> dict[int, tuple[bool, str]]:

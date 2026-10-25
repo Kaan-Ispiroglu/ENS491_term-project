@@ -2,7 +2,13 @@
 
 Channel A is keyword search, channel B is meaning-based search, channel S is
 one hop of citation snowballing. Coverage is later estimated from A and B only,
-so snowballed papers never carry those channels.
+so snowballed papers never carry those channels. A and B use the same year
+bands and the same depth per search; B searches with one-sentence descriptions
+of the same dimension combinations that A searches with as keywords.
+
+Results without an abstract but with a DOI wait in `Harvest.pending`; their
+abstracts are fetched from Semantic Scholar (if keyed) and Crossref, and the
+paper then joins the harvest as if OpenAlex had returned it.
 """
 
 from __future__ import annotations
@@ -15,7 +21,9 @@ from typing import Any, Awaitable, Iterable, TypeVar
 
 from backend.llm.prompts import system
 from backend.pipeline.base import StageContext
+from backend.sources.crossref import get_crossref
 from backend.sources.openalex import OpenAlexError
+from backend.sources.semantic_scholar import get_semantic_scholar
 
 log = logging.getLogger(__name__)
 
@@ -26,6 +34,17 @@ BANDS = 3
 SNOWBALL_TOP = int(os.environ.get("SNOWBALL_TOP", "20"))
 SNOWBALL_CITED_BY = 10
 SNOWBALL_REFS_PER_PAPER = 15
+MIN_ABSTRACT_CHARS = 200
+FILL_CONCURRENCY = 5
+FILL_MAX_FAILURES = 15
+PER_QUERY_MIN, PER_QUERY_MAX = 25, 50
+
+
+def abstract_fill_max() -> int:
+    try:
+        return max(0, int(os.environ.get("ABSTRACT_FILL_MAX", "400")))
+    except ValueError:
+        return 400
 
 QUERY_SCHEMA = {
     "type": "object",
@@ -33,10 +52,22 @@ QUERY_SCHEMA = {
     "required": ["queries"],
 }
 
+DESCRIPTION_SCHEMA = {
+    "type": "object",
+    "properties": {"descriptions": {"type": "array", "items": {"type": "string"}}},
+    "required": ["descriptions"],
+}
+
 _SYSTEM = """
 Write literature search queries for a research field. Each query combines the topic with one or two
 dimension values, in short keyword style (3 to 8 words, no quotes, no boolean operators). Together the
 queries should cover the field broadly, including values from every dimension.
+"""
+
+_DESCRIBE_SYSTEM = """
+Rewrite each keyword search query as one plain sentence that describes the kind of paper it is looking
+for, as it might appear in that paper's abstract (10 to 25 words, no quotes). Keep the same topic and
+dimension values as the query. Return exactly one sentence per query, in the same order.
 """
 
 
@@ -79,7 +110,7 @@ async def write_queries(ctx: StageContext) -> list[str]:
     cap = max(1, ctx.settings.max_subqueries)
     prompt = (
         f"Topic: {ctx.project['topic']}\nGoal: {ctx.project.get('goal') or ''}\n"
-        f"Write between 8 and 15 queries.\nDimensions:\n{_dims_text(ctx.dims)}"
+        f"Write between {min(8, cap)} and {cap} queries.\nDimensions:\n{_dims_text(ctx.dims)}"
     )
     out = await ctx.llm.json(
         task="harvest.queries", system=system("harvest.queries", _SYSTEM), prompt=prompt, schema=QUERY_SCHEMA
@@ -94,6 +125,28 @@ async def write_queries(ctx: StageContext) -> list[str]:
     return (queries or [ctx.project["topic"]])[:cap]
 
 
+async def write_descriptions(ctx: StageContext, queries: list[str]) -> list[str]:
+    """One sentence per keyword query for the meaning-based search. Falls back to the query itself
+    for any sentence the model does not return, so a failed call never stops the build."""
+    numbered = "\n".join(f"{i}. {q}" for i, q in enumerate(queries, 1))
+    prompt = (
+        f"Topic: {ctx.project['topic']}\nGoal: {ctx.project.get('goal') or ''}\n"
+        f"Dimensions:\n{_dims_text(ctx.dims)}\nQueries:\n{numbered}"
+    )
+    try:
+        out = await ctx.llm.json(
+            task="harvest.descriptions",
+            system=system("harvest.descriptions", _DESCRIBE_SYSTEM),
+            prompt=prompt,
+            schema=DESCRIPTION_SCHEMA,
+        )
+        got = [" ".join(str(d).split()) for d in out.get("descriptions") or []]
+    except Exception as e:  # noqa: BLE001 - descriptions are an improvement, not a requirement
+        log.warning("descriptions skipped: %s", e)
+        got = []
+    return [got[i] if i < len(got) and got[i] else q for i, q in enumerate(queries)]
+
+
 def _in_window(p: dict[str, Any], window: tuple[int, int], until: str | None) -> bool:
     if not (window[0] <= (p.get("year") or 0) <= window[1]):
         return False
@@ -104,18 +157,30 @@ class Harvest:
     def __init__(self, ctx: StageContext):
         self.ctx = ctx
         self.papers: dict[str, dict[str, Any]] = {}  # work id -> stored document
-        self.skipped = 0
+        # work id -> {"paper": normalised paper, "hits": [(channel, query)]} for results waiting on an abstract
+        self.pending: dict[str, dict[str, Any]] = {}
+        self.lacking: set[str] = set()  # every id that came back without an abstract
+        self.filled = 0
+        self.lookups = 0
+        self.tried: set[str] = set()
 
     def add(self, p: dict[str, Any], channel: str, query: str | None = None) -> bool:
         """Add a paper (A/B always; S only if new). Returns True if it is new."""
         ctx = self.ctx
-        if not p.get("abstract", "").strip():
-            self.skipped += 1
-            return False
         if not _in_window(p, ctx.window, ctx.until):
+            return False
+        if not p.get("abstract", "").strip():
+            self.lacking.add(p["id"])
+            if p.get("doi") and p["id"] not in self.papers:
+                entry = self.pending.setdefault(p["id"], {"paper": p, "hits": []})
+                if (channel, query) not in entry["hits"]:
+                    entry["hits"].append((channel, query))
             return False
         existing = self.papers.get(p["id"])
         if existing is None:
+            if "abstractSource" not in p:  # OpenAlex had it after all (another result lacked it)
+                self.pending.pop(p["id"], None)
+                self.lacking.discard(p["id"])
             self.papers[p["id"]] = {
                 "_id": f"{ctx.project_id}:{p['id']}",
                 "projectId": ctx.project_id,
@@ -130,6 +195,7 @@ class Harvest:
                 "openAccess": p.get("openAccess", False),
                 "doi": p.get("doi", ""),
                 "abstract": p["abstract"],
+                "abstractSource": p.get("abstractSource", "openalex"),
                 "referencedWorks": p.get("referencedWorks", []),
                 "channels": [channel],
                 "queries": [query] if query else [],
@@ -159,6 +225,61 @@ class Harvest:
                 upsert=True,
             )
 
+    async def fill_abstracts(self) -> None:
+        """Fetch abstracts for pending papers (most cited first, A/B before snowballed) within the
+        per-build lookup budget; those that get one of at least MIN_ABSTRACT_CHARS join the harvest."""
+        budget = abstract_fill_max() - self.lookups
+        waiting = [e for pid, e in self.pending.items() if pid not in self.tried]
+        if budget <= 0 or not waiting:
+            return
+        order = sorted(
+            waiting, key=lambda e: (all(c == "S" for c, _ in e["hits"]), -e["paper"].get("citations", 0))
+        )[:budget]
+        self.lookups += len(order)
+        self.tried.update(e["paper"]["id"] for e in order)
+        found: dict[str, tuple[str, str]] = {}  # id -> (text, source)
+
+        s2 = get_semantic_scholar()
+        if s2.api_key:
+            try:
+                rows = await s2.abstracts([e["paper"]["doi"] for e in order])
+            except Exception as e:  # noqa: BLE001
+                log.warning("semantic scholar abstract fill skipped: %s", e)
+                rows = {}
+            for e in order:
+                text = rows.get(e["paper"]["doi"].lower(), "")
+                if len(text) >= MIN_ABSTRACT_CHARS:
+                    found[e["paper"]["id"]] = (text, "semanticscholar")
+
+        rest = [e for e in order if e["paper"]["id"] not in found]
+        crossref = get_crossref()
+        failures = 0
+
+        async def one(e: dict[str, Any]) -> None:
+            nonlocal failures
+            if failures >= FILL_MAX_FAILURES:
+                return
+            try:
+                text = await crossref.abstract(e["paper"]["doi"])
+            except Exception as err:  # noqa: BLE001 - a missing abstract is not a build failure
+                failures += 1
+                log.warning("crossref abstract skipped: %s", err)
+                return
+            if len(text) >= MIN_ABSTRACT_CHARS:
+                found[e["paper"]["id"]] = (text, "crossref")
+
+        await gather_bounded((one(e) for e in rest), FILL_CONCURRENCY)
+
+        for e in order:
+            hit = found.get(e["paper"]["id"])
+            if hit is None:
+                continue
+            del self.pending[e["paper"]["id"]]
+            self.filled += 1
+            paper = {**e["paper"], "abstract": hit[0], "abstractSource": hit[1]}
+            for channel, query in e["hits"]:
+                self.add(paper, channel, query)
+
     def count_channel(self, ch: str) -> int:
         return sum(1 for d in self.papers.values() if ch in d["channels"])
 
@@ -182,17 +303,19 @@ async def run(ctx: StageContext) -> None:
     queries = await write_queries(ctx)
     await ctx.log(f"Generated {len(queries)} searches from your dimensions")
 
-    bands = year_bands(ctx.window)
-    n_requests = len(queries) * len(bands) * 2
-    per_page = max(10, math.ceil(1.5 * target / n_requests))
+    descriptions = await write_descriptions(ctx, queries)
 
-    for mode, label, channel, cap in (
-        ("keyword", "Keyword search", "A", 100),
-        ("semantic", "Meaning-based search", "B", 50),
+    bands = year_bands(ctx.window)
+    # Both channels search the same bands to the same depth, so neither dominates the overlap.
+    per_page = min(PER_QUERY_MAX, max(PER_QUERY_MIN, math.ceil(2 * target / (len(queries) * len(bands)))))
+
+    for mode, label, channel, texts in (
+        ("keyword", "Keyword search", "A", queries),
+        ("semantic", "Meaning-based search", "B", descriptions),
     ):
-        jobs = [(q, band) for q in queries for band in bands]
+        jobs = [(q, band) for q in texts for band in bands]
         results = await gather_bounded(
-            _safe(ctx.openalex.search(q, mode=mode, years=band, until=ctx.until, per_page=min(per_page, cap)))
+            _safe(ctx.openalex.search(q, mode=mode, years=band, until=ctx.until, per_page=per_page))
             for q, band in jobs
         )
         failed = sum(r is None for r in results)
@@ -209,15 +332,21 @@ async def run(ctx: StageContext) -> None:
         await ctx.snapshot()
         await ctx.log(f"{label}: {len(h.papers)} papers so far")
 
+    await h.fill_abstracts()
+    h.flush()
     await snowball(ctx, h)
+    await h.fill_abstracts()
 
     h.prune(int(1.5 * target))
     ctx.db.papers.delete_many({"projectId": ctx.project_id, "_id": {"$nin": [d["_id"] for d in h.papers.values()]}})
     h.flush()
     await ctx.count(found=len(h.papers))
     await ctx.snapshot()
-    if h.skipped:
-        await ctx.log(f"Set aside {h.skipped} results that have no abstract")
+    if h.filled:
+        await ctx.log(f"Found abstracts for {h.filled} of {len(h.lacking)} papers that lacked one")
+    unfilled = len(h.lacking) - h.filled
+    if unfilled:
+        await ctx.log(f"Set aside {unfilled} results that have no abstract")
     await ctx.log(f"Collected {len(h.papers)} papers with abstracts")
 
 

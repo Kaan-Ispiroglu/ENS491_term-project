@@ -113,7 +113,8 @@ async def run_job(build_id: str) -> None:
         until=job.get("until"),
         counters=dict(job.get("counters") or {}),
     )
-    ui_stage = dict(STAGES)
+    # Stages that only run in partial builds (map refinement) still need a build-screen step.
+    ui_stage = dict(STAGES) | {"split": "map"}
     try:
         for i, stage in enumerate(job["stages"]):
             if stage["state"] == "done":

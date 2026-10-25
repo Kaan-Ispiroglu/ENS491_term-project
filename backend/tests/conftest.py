@@ -40,3 +40,17 @@ def fake_openalex():
     client = FakeOpenAlex()
     set_openalex(client)
     return client
+
+
+@pytest.fixture(autouse=True)
+def offline_crossref():
+    """Abstract fill must never reach the real Crossref from a test."""
+    from backend.sources.crossref import Crossref, set_crossref
+
+    class NoCrossref(Crossref):
+        async def abstract(self, doi):  # noqa: ARG002 - same signature as the real client
+            return None
+
+    client = NoCrossref()
+    set_crossref(client)
+    return client

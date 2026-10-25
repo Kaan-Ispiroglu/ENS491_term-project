@@ -12,9 +12,18 @@ def handle(system: str, prompt: str, schema: dict | None) -> dict:
     cites = nums[:2]
     text = "This answer comes from the map. " + " ".join(f"The map lists this source [{n}]." for n in cites) if cites else "The map does not contain an answer to that."
     command = {"type": "none", "x": "", "y": "", "kind": ""}
+    clarify = {"kind": "none", "dim": ""}
+    dims = re.findall(r"^- (\w+): (.+?);", ctx, re.M)
+    hit = [d for d, name in dims if name.lower() in question or d.lower() in question]
     if "show" in question:
-        dims = re.findall(r"^- (\w+): (.+?);", ctx, re.M)
-        hit = [d for d, name in dims if name.lower() in question or d.lower() in question]
         if hit:
             command = {"type": "axes", "x": hit[0] if len(hit) > 1 else "", "y": hit[-1], "kind": ""}
-    return {"text": text, "cites": cites, "command": command}
+    elif "compare" in question and not hit and dims:
+        text, cites, clarify = "Which dimension should I compare?", [], {"kind": "dimension", "dim": ""}
+    return {
+        "text": text,
+        "cites": cites,
+        "command": command,
+        "clarify": clarify,
+        "suggestions": ["What is studied most?", "Which gaps are open?"],
+    }

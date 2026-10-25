@@ -86,6 +86,23 @@ class FakeOpenAlex(OpenAlex):
         start = (page - 1) * per_page if mode == "keyword" else 0
         return [dict(p) for _, _, p in scored[start : start + per_page]]
 
+    def _matches(self, query, years, until):
+        q = tokens(query)
+        for p in self.corpus:
+            if self._in_window(p, years, until) and len(q & tokens(p["title"] + " " + p["abstract"])) >= max(1, len(q) // 2):
+                yield p
+
+    async def count(self, query, *, mode="keyword", years=None, until=None):
+        self.queries.append(("count", query))
+        return sum(1 for _ in self._matches(query, years, until))
+
+    async def year_counts(self, query, *, years=None):
+        self.queries.append(("years", query))
+        out: dict[str, int] = {}
+        for p in self._matches(query, years, None):
+            out[str(p["year"])] = out.get(str(p["year"]), 0) + 1
+        return out
+
     async def works(self, ids):
         return [dict(self.by_id[i]) for i in ids if i in self.by_id]
 

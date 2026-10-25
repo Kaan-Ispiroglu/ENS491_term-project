@@ -41,6 +41,27 @@ def _new_project_id(topic: str) -> str:
     return base + "-" + "".join(secrets.choice(ALPHABET) for _ in range(4))
 
 
+def new_project_doc(
+    user: str, topic: str, goal: str, window: tuple[int, int], dims: list[dict[str, Any]]
+) -> dict[str, Any]:
+    return {
+        "_id": _new_project_id(topic),
+        "userId": user,
+        "topic": topic,
+        "goal": goal,
+        "window": [window[0], window[1]],
+        "status": "scoping",
+        "dims": dims,
+        "implausible": [],
+        "createdOn": today(),
+        "coverage": 0,
+        "extraction": None,
+        "seed": secrets.randbelow(2**31),
+        "demo": False,
+        "sinceLastVisit": [],
+    }
+
+
 def _check_dims(dims: list[Dimension]) -> None:
     if len({d.id for d in dims}) != len(dims):
         raise HTTPException(400, "Each dimension needs its own name. Two of them share an id.")
@@ -84,22 +105,7 @@ async def create_project(body: CreateProject, user: str = User) -> dict[str, Any
         )
     db = get_db()
     dims = await _propose(body.topic, body.goal, (y0, y1))
-    doc = {
-        "_id": _new_project_id(body.topic),
-        "userId": user,
-        "topic": body.topic,
-        "goal": body.goal,
-        "window": [y0, y1],
-        "status": "scoping",
-        "dims": dims,
-        "implausible": [],
-        "createdOn": today(),
-        "coverage": 0,
-        "extraction": None,
-        "seed": secrets.randbelow(2**31),
-        "demo": False,
-        "sinceLastVisit": [],
-    }
+    doc = new_project_doc(user, body.topic, body.goal, (y0, y1), dims)
     db.projects.insert_one(doc)
     return project_view(db, doc)
 
