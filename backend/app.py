@@ -21,7 +21,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 log = logging.getLogger("researchlens")
 
 # Routers are optional while the backend is being assembled; each module exposes `router`.
-_ROUTERS = ["projects", "gaps", "assistant"]
+_ROUTERS = ["projects", "gaps", "assistant", "conversation", "refine"]
 
 
 async def _snapshot_loop() -> None:

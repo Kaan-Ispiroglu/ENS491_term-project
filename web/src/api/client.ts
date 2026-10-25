@@ -1,6 +1,7 @@
 // Typed client for the ResearchLens API (docs/API.md). Field names match src/data/types.ts.
 
 import type { Reply } from '../data/assistant';
+import type { Answer, Conversation, Question } from '../data/conversation';
 import type { Dimension, Gap, Paper, Project, ProjectStatus, WatchEvent, Goal } from '../data/types';
 
 const BASE: string = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? '';
@@ -162,6 +163,21 @@ export const api = {
   watchlist: () => get<{ gaps: Array<{ gap: Gap; projectId: string; topic: string }>; events: WatchEvent[] }>('/api/watchlist'),
 
   ask: (req: AssistantRequest) => post<Reply>('/api/assistant', req),
+
+  // Guided scoping (docs/API.md, "Scoping conversation").
+  startConversation: (topic: string) => post<Conversation>('/api/conversations', { topic }),
+  getConversation: (projectId: string) => get<Conversation>(`/api/projects/${enc(projectId)}/conversation`),
+  answerQuestion: (projectId: string, questionId: string, answer: Answer) =>
+    post<Conversation>(`/api/projects/${enc(projectId)}/conversation/answer`, { questionId, answer }),
+  finishConversation: (projectId: string) => post<Project>(`/api/projects/${enc(projectId)}/conversation/finish`),
+
+  // Refining a built map.
+  suggestSplit: (projectId: string, dimId: string, valueId: string) =>
+    post<Question>(`/api/projects/${enc(projectId)}/split/suggest`, { dimId, valueId }),
+  split: (projectId: string, dimId: string, valueId: string, into: string[]) =>
+    post<{ buildId: string }>(`/api/projects/${enc(projectId)}/split`, { dimId, valueId, into }),
+  /** URL of a downloadable gap report (md) or reference list (bib). */
+  exportUrl: (gapId: string, format: 'bib' | 'md') => `${BASE}/api/gaps/${enc(gapId)}/export?format=${format}`,
   health: () => get<HealthInfo>('/api/health'),
 };
 

@@ -3,6 +3,7 @@
 // sends the same context to /api/query; the reply shape stays the same.
 
 import { cellKey, countCells, gapProbability, rankGap } from './generate';
+import type { Question } from './conversation';
 import type { Dimension, DimValue, Gap, GapKind, Paper, Project } from './types';
 
 export type MapCommand =
@@ -14,11 +15,23 @@ export interface Source {
   to?: string;
 }
 
+/** A one-click action under an answer. */
+export type ReplyAction =
+  | { type: 'command'; label: string; command: MapCommand }
+  | { type: 'open'; label: string; to: string }
+  | { type: 'watch'; label: string; gapId: string }
+  | { type: 'export'; label: string; gapId: string; format: 'bib' | 'md' };
+
 export interface Reply {
   /** Light markup: blank-line paragraphs, "- " bullets, **bold**, [n] citations. */
   text: string;
   sources: Source[];
-  links: Array<{ label: string; to: string }>;
+  links: Array<{ label: string; to: string   /** Follow-up questions shown as chips; clicking one asks it. */
+  suggestions?: string[];
+  /** A clarifying question shown as a clickable card; the answer is sent as the next message. */
+  ask?: Question;
+  actions?: ReplyAction[];
+}>;
   command?: MapCommand;
   /** Plain description of what the command changed, shown under the answer. */
   applied?: string;

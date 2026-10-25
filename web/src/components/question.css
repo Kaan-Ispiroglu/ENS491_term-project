@@ -1,0 +1,204 @@
+/* Clickable question card: a reviewer's checklist on the page. */
+.qcard {
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-3);
+  box-shadow: var(--shadow);
+  padding: 22px 24px 18px;
+  outline: none;
+}
+.qcard:focus-visible {
+  box-shadow: 0 0 0 2px var(--ink-3);
+}
+.qcard-step {
+  display: block;
+  margin-bottom: 6px;
+}
+.qcard-prompt {
+  font-family: var(--f-read);
+  font-size: 1.3rem;
+  line-height: 1.3;
+  color: var(--ink);
+  margin: 0;
+}
+.qcard-why {
+  margin: 6px 0 0;
+  color: var(--ink-2);
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+
+.qcard-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 56px;
+  margin: 14px 0 4px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--rule-2);
+}
+.qcard-bar {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+}
+.qcard-bar > span {
+  display: block;
+  width: 100%;
+  background: var(--d4);
+  border-radius: 1px 1px 0 0;
+  min-height: 1px;
+}
+.qcard-bar small {
+  position: absolute;
+  bottom: -14px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 0.65rem;
+  color: var(--ink-3);
+}
+
+.qcard-options {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.qopt {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-2);
+  padding: 10px 12px;
+  cursor: pointer;
+  transition: border-color 120ms var(--ease), background 120ms var(--ease);
+}
+.qopt:hover:not(:disabled) {
+  border-color: var(--ink-3);
+}
+.qopt:focus-visible {
+  outline: 2px solid var(--ink-3);
+  outline-offset: 1px;
+}
+.qopt.is-on {
+  border-color: var(--ink);
+  background: var(--sheet-2);
+}
+.qopt:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.qopt-box {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border: 1.5px solid var(--ink-3);
+  border-radius: 2px;
+  position: relative;
+}
+.qopt-box.is-round {
+  border-radius: 50%;
+}
+.qopt.is-on .qopt-box {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+.qopt.is-on .qopt-box::after {
+  content: '';
+  position: absolute;
+  left: 4.5px;
+  top: 1px;
+  width: 4px;
+  height: 8px;
+  border: solid var(--paper);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.qopt.is-on .qopt-box.is-round::after {
+  left: 3.5px;
+  top: 3.5px;
+  width: 6px;
+  height: 6px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--paper);
+  transform: none;
+}
+.qopt-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.qopt-label {
+  font-weight: 600;
+  line-height: 1.3;
+}
+.qopt-detail {
+  color: var(--ink-2);
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+.qopt-evidence {
+  flex: none;
+  color: var(--ink-3);
+  font-size: 0.85rem;
+  white-space: nowrap;
+  margin-top: 1px;
+}
+.qopt-key {
+  flex: none;
+  font-family: var(--f-data);
+  font-size: 0.7rem;
+  color: var(--ink-3);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  padding: 0 4px;
+  margin-top: 2px;
+}
+.qopt-input {
+  margin-top: 6px;
+  width: 100%;
+}
+
+.qcard-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.qcard-compact {
+  padding: 14px 14px 12px;
+}
+.qcard-compact .qcard-prompt {
+  font-size: 1.05rem;
+}
+.qcard-compact .qopt {
+  padding: 8px 10px;
+}
+
+@media (max-width: 560px) {
+  .qcard {
+    padding: 18px 16px 14px;
+  }
+  .qopt {
+    flex-wrap: wrap;
+  }
+  .qopt-evidence {
+    flex-basis: 100%;
+    margin: 0 0 0 28px;
+  }
+}

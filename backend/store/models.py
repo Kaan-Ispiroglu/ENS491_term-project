@@ -181,6 +181,85 @@ class AssistantRequest(Model):
     history: list[AssistantMessage] = []
 
 
+# Clickable questions (web/src/data/conversation.ts).
+
+
+class QuestionOption(Model):
+    id: str
+    label: str
+    detail: str | None = None
+    # Counted from real papers, never estimated by a model.
+    evidence: str | None = None
+
+
+class YearsChart(Model):
+    kind: Literal["years"] = "years"
+    counts: dict[str, int]
+
+
+class Question(Model):
+    id: str
+    kind: Literal["single", "multi"]
+    prompt: str
+    why: str | None = None
+    options: list[QuestionOption]
+    allow_other: bool = False
+    allow_skip: bool = False
+    preselected: list[str] | None = None
+    chart: YearsChart | None = None
+
+
+class Answer(Model):
+    selected: list[str] = []
+    other: str | None = Field(default=None, max_length=300)
+    skipped: bool = False
+
+
+class ScopeSummary(Model):
+    topic: str
+    goal: Goal
+    window: tuple[int, int]
+    dims: list[Dimension]
+    exclude: list[str]
+    estimated_papers: int
+    dim_fill: dict[str, float]
+    notes: list[str]
+
+
+class SampleInfo(Model):
+    size: int
+    years: dict[str, int]
+
+
+class Conversation(Model):
+    project_id: str
+    questions: list[Question]
+    answers: dict[str, Answer]
+    next: str | None
+    summary: ScopeSummary | None = None
+    sample: SampleInfo
+
+
+class StartConversation(Model):
+    topic: str = Field(min_length=3, max_length=300)
+
+
+class AnswerBody(Model):
+    question_id: str
+    answer: Answer
+
+
+class SplitSuggestBody(Model):
+    dim_id: str
+    value_id: str
+
+
+class SplitBody(Model):
+    dim_id: str
+    value_id: str
+    into: list[str] = Field(min_length=2, max_length=6)
+
+
 # Reply shape from web/src/data/assistant.ts.
 
 
@@ -201,9 +280,21 @@ class MapCommand(Model):
     kind: Literal["all", "empty-cell", "bridge", "contradiction", "persistent"] | None = None
 
 
+class ReplyAction(Model):
+    type: Literal["command", "open", "watch", "export"]
+    label: str
+    command: MapCommand | None = None
+    to: str | None = None
+    gap_id: str | None = None
+    format: Literal["bib", "md"] | None = None
+
+
 class Reply(Model):
     text: str
     sources: list[Source]
     links: list[Link]
     command: MapCommand | None = None
     applied: str | None = None
+    suggestions: list[str] | None = None
+    ask: Question | None = None
+    actions: list[ReplyAction] | None = None

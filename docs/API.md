@@ -56,3 +56,38 @@ Each event is `id: <seq>`, `event: <type>`, `data: <json>`. The stream replays e
 ## Health
 
 `GET /api/health` → `{ok, mongo, llm: {providers, calls, cacheHits}, openalex, semanticScholar, auth, usageToday}`.
+
+## Questions (clickable cards)
+
+Shared by the scoping conversation, the assistant and map refinement; TypeScript in `web/src/data/conversation.ts`.
+
+`Question` = `{id, kind: "single"|"multi", prompt, why?, options: [{id, label, detail?, evidence?}], allowOther, allowSkip, preselected?: string[], chart?: {kind: "years", counts: {"2021": n}}}`. `evidence` is always counted from real papers (e.g. "27 of 30 papers"), never estimated by a model.
+`Answer` = `{selected: string[], other?: string, skipped?: bool}`.
+
+## Scoping conversation
+
+The guided start of a map. A quick sample search (one keyword and one meaning-based search, ~30–60 abstracts) grounds every question.
+
+| Method & path | Body | Returns |
+| --- | --- | --- |
+| `POST /api/conversations` | `{topic}` | `Conversation` for a new project (status `scoping`, dims empty) with its first question |
+| `GET /api/projects/{id}/conversation` | | `Conversation` |
+| `POST /api/projects/{id}/conversation/answer` | `{questionId, answer: Answer}` | `Conversation` with the next question, or `next: null` and a `summary`. Answering an earlier question again discards the later questions and answers and continues from there |
+| `POST /api/projects/{id}/conversation/finish` | | `Project` with topic, goal, window, dims and exclusions from the summary applied (still `scoping`, ready to build) |
+
+`Conversation` = `{projectId, questions: Question[], answers: {questionId: Answer}, next: questionId|null, summary?: ScopeSummary, sample: {size, years: {"2021": n}}}`.
+`ScopeSummary` = `{topic, goal, window, dims: Dimension[], exclude: string[], estimatedPapers, dimFill: {dimId: 0–1}, notes: string[]}`.
+
+Question ids in order (the server may skip one that does not apply): `scope` (single: narrow to a subfield, keep the whole topic, or broaden; options with paper counts from the sample), `goal` (single: thesis / grant / related-work), `window` (single: year ranges, with the sample's year chart), `dims` (multi: candidate dimensions, each with `evidence` = share of sampled abstracts that state it; preselected = the well-stated ones), `exclude` (multi, skippable: kinds of papers to leave out, e.g. reviews, simulation-only).
+
+## Assistant additions
+
+`Reply` may also carry `suggestions: string[]` (follow-up questions shown as chips), `ask: Question` (a clarifying question; the web sends the chosen answer as the next user message) and `actions: ReplyAction[]` with `ReplyAction` one of `{type: "command", label, command}`, `{type: "open", label, to}`, `{type: "watch", label, gapId}`, `{type: "export", label, gapId, format: "bib"|"md"}`.
+
+## Refining a map
+
+| Method & path | Body | Returns |
+| --- | --- | --- |
+| `POST /api/projects/{id}/split/suggest` | `{dimId, valueId}` | `Question` (multi, allowOther): proposed finer values for that value, each with evidence counted from the papers that have it |
+| `POST /api/projects/{id}/split` | `{dimId, valueId, into: string[]}` (labels) | `{buildId}`: replaces the value with the finer ones, re-reads only the affected papers on that dimension, then re-runs gap detection, the prior-work check, the estimate and reports. Progress streams on the usual build events |
+| `GET /api/gaps/{gapId}/export?format=md\|bib` | | A downloadable gap report (Markdown) or the reference list of the gap and its neighbouring papers (BibTeX) |
