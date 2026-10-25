@@ -162,3 +162,13 @@ def test_limitations_same_year_not_grouped(db):
     ctx = make_ctx(db, papers)
     asyncio.run(detect.run(ctx))
     assert db.gaps.count_documents({"kind": "persistent"}) == 0
+
+
+def test_rarely_stated_dimension_is_left_out_of_gap_search():
+    from backend.pipeline.detect import split_by_fill
+
+    dims = [{"id": "a", "name": "A", "values": []}, {"id": "b", "name": "B", "values": []}, {"id": "c", "name": "C", "values": []}]
+    papers = [{"facets": {"a": "x", "b": "y", "c": "z"}}] * 2 + [{"facets": {"a": "x", "b": "y"}}] * 8
+    usable, sparse = split_by_fill(papers, dims)
+    assert [d["id"] for d in usable] == ["a", "b"]
+    assert sparse[0][0]["id"] == "c" and abs(sparse[0][1] - 0.2) < 1e-9

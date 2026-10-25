@@ -2,7 +2,7 @@
 
 Written 2026-10-25 by the overnight build session. Items are ordered by how much they unblock. Each says what to do, how long it takes, and what it changes.
 
-## 1. Click the OpenAlex activation email (1 minute) — important
+## 1. ~~Click the OpenAlex activation email~~ — done 2026-10-25, key works ($1/day)
 
 I requested a free OpenAlex API key for ispiroglukaan@gmail.com and put it in `.env` as `OPENALEX_API_KEY`. It works only after you click the button in the email titled **"Activate your OpenAlex API key"** (the link expires 2026-11-01).
 
@@ -23,7 +23,7 @@ Request at https://www.semanticscholar.org/product/api#api-key-form and put it i
 | Gemini (`2.5-flash`, `3-flash-preview`, `3.1-flash-lite`) | Works | none |
 | Cerebras | HTTP 402 "payment required" | Optional: check the billing tab on cloud.cerebras.ai; the router skips it automatically |
 | NVIDIA NIM | The default model was retired; others timed out | Optional: set `NVIDIA_MODELS=<a model id that works for your account>` |
-| OpenRouter | Key present, **off by default** because it bills per token | Set `OPENROUTER_MODELS=<model id>` only if you want a paid fallback |
+| OpenRouter | **On as last fallback** with `anthropic/claude-haiku-5.5` (your choice, 2026-10-25). A full 600-paper build cost ~$0.18 and took 9 min instead of ~43 | Key has a $50 limit set on OpenRouter; remove `OPENROUTER_MODELS` from `.env` to go free-only |
 | Mistral | No key | Optional: free key at console.mistral.ai → `MISTRAL_API_KEY` |
 
 Free tiers rate-limit per model, so the router spreads load over several models and falls back automatically. The response cache means a rebuild of the same topic costs nothing.

@@ -7,14 +7,19 @@ Everything here was left for a person because it needs API budget, a server, or 
 - A real build ran end to end with live services: topic "hallucination detection in large language models", 2020–2025, small settings (`TARGET_PAPERS=150 MAX_SUBQUERIES=4 TRIBUNAL_TOP_K=2 SNOWBALL_TOP=5`). Result: 225 papers collected, 95 relevant, 67 on the map, coverage estimate 48%, 25 possible gaps, 2 checked against prior work (both partly open), 2 reports written. 44 OpenAlex requests, 34 LLM calls; a rebuild of the same topic cost 22 requests and 13 calls thanks to the caches.
 - The web app in API mode against that backend: home, map, gap report, build screen, watchlist and assistant render with no console errors. Every quote in the report is an exact sentence from its abstract.
 
-## 1. Full-size build (needs the OpenAlex key activated — see NEEDS_FROM_YOU §1)
+- **Full-size builds on 2026-10-25** (key active, default sizes):
+  - *Free models only* (hallucination detection, 2020–2025): ~43 min. 642 papers, 203 relevant, 92 on the map, 40 possible gaps, 10 checked (3 already studied, 6 partly open, 1 open). Most calls answered by Gemini 3.1 Flash-Lite; Groq and the other Gemini models were rate-limited most of the time. Found that "Model Scale" (stated in 17% of abstracts) produced spurious gaps; fixed by leaving rarely stated dimensions out of gap detection.
+  - *With Claude Haiku 5.5 as paid fallback* (battery state-of-health, 2018–2025): **9 min 6 s**, about $0.18 OpenRouter + $0.17 OpenAlex. 548 papers, 277 relevant, 264 placed, 22 possible gaps + 1 recurring limitation, 10 checked (5 already studied, 4 partly open, 1 open). Reports read well: concrete study sketches, exact quotes.
+  - Crash and resume verified: the server was stopped during the prior-work check and restarted; the build resumed at that step.
+
+## 1. Full-size build (done once; repeat after changes)
 
 ```sh
 .venv/bin/uvicorn backend.app:app --port 8000      # default sizes: 600 papers, 12 searches, top 10 checked
 cd web && npm run dev                               # http://localhost:5173 → New map
 ```
 
-- [ ] Build of ~500–600 papers finishes in **under 15 minutes** (PLAN.md must-have). Note the time per stage (`GET /api/projects/{id}/build` shows stage timestamps in the `jobs` collection).
+- [x] Build of ~500–600 papers finishes in **under 15 minutes** (9 min with the Haiku fallback; ~43 min on free models only). Note the time per stage (`GET /api/projects/{id}/build` shows stage timestamps in the `jobs` collection).
 - [ ] No stage fails on rate limits. If it does, note which provider and stage (`/api/health` → `llm.providers.*.coolingDown`), and lower concurrency or add models.
 - [ ] `/api/health` → `usageToday.openalex.costUsd` stays under ~$0.10 per build.
 - [ ] The build screen fills in live: counters, year bars, map cells, progress notes.
@@ -48,7 +53,7 @@ Ask on a real map and judge whether answers stay inside the map and cite correct
 
 ## 5. Crash and resume (HANDOFF T5 check)
 
-- [ ] Start a full-size build, stop the server (Ctrl-C) during "Reading", start it again. The build continues from the unfinished step (finished steps are not redone) and the build screen picks up the stream.
+- [x] (verified once, see above) Start a full-size build, stop the server (Ctrl-C) during "Reading", start it again. The build continues from the unfinished step (finished steps are not redone) and the build screen picks up the stream.
 
 ## 6. Deploy (needs a VPS and a domain — see deploy/README.md)
 
@@ -69,6 +74,9 @@ Ask on a real map and judge whether answers stay inside the map and cite correct
 - [ ] Leakage control on the GPU (eval/README.md, Llama 3.1 8B via vLLM).
 
 ## 9. Known weaknesses to keep an eye on
+
+- OpenAlex lacks abstracts for many publishers: the battery build set aside 602 results without one. Filling them from Semantic Scholar (needs its key) would roughly double the usable papers in engineering fields.
+- Coverage estimates are low (37–48%) on full builds: the keyword and meaning-based searches overlap little, so likelihood figures stay cautious. More searches per build would raise it at more cost.
 
 - Recurring-limitation gaps get their id from the group's label; if the model words the label differently on a rebuild, a watched recurring-limitation gap loses its watch flag.
 - Screening sees at most 700 characters of each abstract.

@@ -22,6 +22,9 @@ MAX_STORED = 60
 PLAUSIBILITY_TOP = 40
 LIMITATION_CHUNK = 100
 MIN_VALUE_PAPERS = 2
+# A dimension that few abstracts state leaves cells empty for lack of information,
+# not lack of research, so it is left out of the search for unstudied combinations.
+MIN_DIM_FILL = float(os.environ.get("MIN_DIM_FILL", "0.4"))
 MIN_GROUP_PAPERS = 3
 MIN_GROUP_YEARS = 2
 MAX_QUOTES = 6
@@ -73,6 +76,17 @@ def blend_score(neighbour: float, factorization: float, mode: str | None = None)
 
 
 # ── Unstudied combinations ───────────────────────────────────────────────────
+
+
+def split_by_fill(
+    papers: list[dict[str, Any]], dims: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], list[tuple[dict[str, Any], float]]]:
+    """Dimensions stated often enough to look for gaps in, and the others with their share."""
+    usable, sparse = [], []
+    for d in dims:
+        share = sum(1 for p in papers if (p.get("facets") or {}).get(d["id"])) / len(papers) if papers else 0.0
+        (usable if share >= MIN_DIM_FILL else sparse).append(d if share >= MIN_DIM_FILL else (d, share))
+    return usable, sparse
 
 
 def find_cells(
@@ -337,7 +351,13 @@ async def run(ctx: StageContext) -> None:
     user_state = {g["_id"]: (bool(g.get("watched")), g.get("dismissed")) for g in existing}
 
     recent_from = ctx.window[1] - 2
-    cells = find_cells(papers, dims, recent_from, ctx.project.get("implausible") or [])
+    usable, sparse = split_by_fill(papers, dims)
+    for d, share in sparse:
+        await ctx.log(
+            f"“{d['name']}” is stated in only {round(share * 100)}% of the abstracts, so it was not used "
+            "to look for unstudied combinations"
+        )
+    cells = find_cells(papers, usable, recent_from, ctx.project.get("implausible") or [])
     cells, dropped = await filter_implausible(ctx, cells)
     if dropped:
         ctx.update_project(implausible=(ctx.project.get("implausible") or []) + dropped)
