@@ -1,94 +1,101 @@
-# Handoff: ResearchLens after the first build session
+# Handoff: ResearchLens at the end of the first build day
 
-Updated 2026-10-26 after the overnight build session (the design-session handoff is in git history, commit 29af7f3). Read this, then `docs/PLAN.md`, `docs/NEEDS_FROM_YOU.md` and `docs/TESTING_TODO.md`.
+Written 2026-10-25, end of the build session. Read this, then `docs/NEEDS_FROM_YOU.md` (what is waiting on a person) and `docs/TESTING_TODO.md` (checks still to run by hand). `docs/PLAN.md` still holds the scope, schedule and evaluation plan; `docs/API.md` is the API contract.
 
 ## 1. Where things stand
 
+The app works end to end on real literature, in the browser, with live services. Branch `redesign/gap-cartography`, all committed locally, **not pushed** (by request). 201 offline backend tests and the web build pass; the demo end-to-end test (`npm run e2e`) passed before the last small fixes and has not been re-run since.
+
 | Piece | State |
 | --- | --- |
-| Design | Done. [Design doc](https://claude.ai/artifact/LEttVHSZzJohQQSJdX4vYC) (Claude Docs). |
-| Build plan | `docs/PLAN.md`. Weeks 1–7 of the schedule are implemented in code (not yet evaluated); see §4. |
-| Compute request | [Feasibility report](https://claude.ai/artifact/3pesxNEKDtStETwpKeNXZ4): submit by 2026-11-08. |
-| Backend (`backend/`) | Full pipeline: scope → harvest (OpenAlex keyword + semantic, year bands, citation snowballing) → screen → extract (quote-verified) → coverage (two-channel estimate) → detect (unstudied combinations over every dimension pair, neighbour + factorization scores, plausibility filter, recurring limitations) → prior-work check (structured facet matching) → confidence → cited reports; nightly watch. REST + SSE API per `docs/API.md`; grounded assistant; JWT sign-in via JWKS (off until a provider is chosen). Offline test suite passes. |
-| Live run | One real build ran end to end on 2026-10-25 (details in `docs/TESTING_TODO.md`). A full-size build waits for the OpenAlex key activation. |
-| Web UI (`web/`) | Talks to the real API by default; `VITE_DEMO=1` keeps the demo. Build screen driven by SSE; real assistant; gap actions. `npm run build` and the demo e2e pass. |
-| Evaluation (`eval/`) | Annotation guide, sample export, κ / F1 / extraction accuracy, calibration plots, backtest harness with 3 example episodes, baselines (legacy pipeline, plain LLM, link prediction), ablations, leakage-control router. Nothing run live yet. |
-| Deployment | Docker Compose + Caddy for a VPS (`deploy/README.md`), plus Render/Railway configs and GitHub Actions CI. Not deployed; images never built (no Docker on the dev machine). |
-| Guided interaction (2026-10-25, evening) | New maps start with a scoping conversation of clickable question cards (`/new`; old form at `/new/manual`), every option backed by OpenAlex counts or sampled abstracts. The assistant offers follow-up chips, clarifying cards and one-click actions; gap reports and map cells have quick replies; a dimension value can be split into finer ones and re-checked; gap reports export as Markdown/BibTeX. Abstracts missing in OpenAlex are filled from Semantic Scholar (with key) or Crossref. All verified live in the browser. |
-| Git | Branch `redesign/gap-cartography`, committed locally, **not pushed** (by request). |
-| Legacy code | Removed (`server.py`, `analyze.py`, … are in git history at 29af7f3; the legacy baseline in `eval/baselines/legacy.py` reimplements the old pipeline). |
+| Pipeline (`backend/pipeline/`) | Scope → harvest (OpenAlex keyword + meaning-based search with sentence queries, year bands, citation snowballing, missing abstracts filled from Semantic Scholar/Crossref) → screen → extract (every quote an exact sentence of the abstract) → coverage (two-channel estimate) → detect (unstudied combinations over every dimension pair, rarely stated dimensions left out, plausibility filter, recurring limitations) → prior-work check (structured facet matching; the model only explains) → likelihood still open → cited reports → nightly watch. Resumes after a crash at the unfinished step. |
+| Speed and cost | A 600-paper build takes **~9 min** and costs **~$0.18 (OpenRouter, Claude Haiku 5.5) + ~$0.17 of OpenAlex's free $1/day**. Free models alone take ~43 min (they are heavily rate-limited); Haiku ends up doing ~90% of calls. |
+| Guided interaction | `/new` is a scoping conversation of clickable question cards (scope, purpose, years, dimensions, exclusions); every option shows counts from OpenAlex or sampled abstracts. The old form is `/new/manual`. The assistant has follow-up chips, clarifying cards and one-click actions; gap reports and map cells have quick replies; a dimension value can be split into finer ones and re-checked; gap reports export as Markdown or BibTeX. |
+| API (`backend/api/`) | Everything in `docs/API.md`, including SSE build events, conversation, refine/split, export. Sign-in verifies any JWKS provider's tokens; with `AUTH_JWKS_URL` empty everyone is the local user "dev". |
+| Web (`web/`) | Real API by default; `VITE_DEMO=1` (`npm run dev:demo`) keeps the self-contained demo, including a demo conversation. |
+| Evaluation (`eval/`) | Annotation guide, sample export, κ/F1/extraction-accuracy scoring, calibration plots, backtest harness with 3 example episodes, baselines (old pipeline, plain LLM, link prediction), ablations, leakage-control router. **Nothing run live yet.** |
+| Deploy (`deploy/`, `Dockerfile`, `docker-compose.yml`) | Docker Compose + Caddy for a VPS, plus Render/Railway configs and CI. **Not deployed; images never built** (no Docker on this machine). |
 
-## 2. Decisions already made (do not reopen without a reason)
+### Real maps built today (kept in `data/store.json`)
 
-**Product**
-- Gaps are holes in a user-confirmed map of the field, not LLM guesses. Four kinds: unstudied combinations, conflicting findings, recurring limitations, missing links. This term: unstudied combinations (must), recurring limitations (should), conflicting findings and missing links (stretch).
-- Every candidate gap goes through a prior-work check (internally "the Tribunal"). A gap closes only if a found paper's *extracted facets* cover it. The LLM explains the verdict but never decides it, because research shows LLM novelty judgments are unreliable (sources in the design doc).
-- P(open) = (1 − π) / ((1 − π) + π(1 − c·r)), where c = search coverage (Chapman capture–recapture over two independent channels), r = extraction accuracy measured on a hand-labelled gold set, π = prior per gap type. Shown to users as "81% likely still open" with a plain explanation.
-- Quotes are exact character spans of the source; anything that does not string-match is dropped.
+| Map | Result |
+| --- | --- |
+| Battery state-of-health (2018–2025), with Haiku | 9 min. 548 papers, 264 placed, 22 + 1 possible gaps, 10 checked: 5 already studied, 4 partly open, 1 open. Best example to show. |
+| Hallucination detection in LLMs (two builds) | Free models only, ~43 min. Revealed the rarely-stated-dimension problem (now fixed). |
+| Federated learning for medical image segmentation | Built through the new conversation. 866 papers, 212 placed, coverage estimate 79% (after the search-matching change), 4 gaps: 2 already studied, 1 partly open, 1 open. |
+| Microplastics in freshwater fish | Conversation drafts only (not built). |
 
-**UI** (already built; keep it)
-- Journal look: grayscale figure ink, gaps in an editor's red, Source Serif 4 + Source Sans 3, numbered figure captions, gap reports structured like a short article with references.
-- Plain wording everywhere (see CLAUDE.md conventions).
-- Research assistant: side panel, answers only from the map in view, cites papers, can change the map (axes, filters). Currently scripted in `web/src/data/assistant.ts`; the real one must keep the same `Reply` shape.
+To see them: start the backend (§5) and open http://localhost:5173.
 
-**Platform**
-- FastAPI backend + React frontend, deployed online with sign-in. MongoDB Atlas. Neo4j dropped this term. No local ML models in production this term.
-- Second search channel = OpenAlex semantic search (`search.semantic`), independent of keyword search; both support year filters, which the backtest needs.
-- LLM calls through the existing provider router with JSON-schema output (no more fence stripping); cache every response by prompt hash.
+## 2. What we learned today (read before changing the pipeline)
 
-## 3. Decisions still open (resolve in week 1)
+- **Free AI tiers are not enough for a 15-minute build.** Groq and most Gemini models refuse most requests (429/503) under load; Gemini 3.1 Flash-Lite did most of the free work. The router paces each model and waits up to `LLM_MAX_WAIT` for capacity; Haiku is the paid last resort. Your Groq key is shared with the PersonalAssistant project.
+- **Dimensions that abstracts rarely state create fake gaps.** "Model Scale" (stated in 17% of abstracts) produced 4 of the top 6 gaps on the first map. Detection now skips dimensions stated in < 40% of mapped papers (`MIN_DIM_FILL`), and the conversation shows each dimension's fill rate before the build.
+- **Counts must come from titles and abstracts.** Full-text counts made a "narrower" option count more than the topic. Counts now use OpenAlex's title-and-abstract filter, and narrower options are ANDed with the topic.
+- **The prior-work check catches a lot.** On full builds 20–50% of checked gaps were already studied. This is the feature that makes the gaps credible; keep it strict.
+- **Missing abstracts are a big loss in engineering and medicine** (602 on the battery topic). Crossref rarely has them (0 of 14 Elsevier DOIs); a Semantic Scholar key should recover many.
+- **Coverage estimates** were 37–48% before the meaning-based channel switched to sentence queries and both channels to equal depth; one build since gave 79%. Chapman assumes independent channels, which these are not, so the figure leans conservative.
 
-- [ ] Exact final demo and report date (plan assumes the week of 2027-01-04).
-- [ ] Team members and who owns pipeline / platform / evaluation (PLAN.md §5).
-- [ ] Auth provider: Supabase Auth or Clerk (agreed to do sign-in last; the backend accepts any JWKS provider).
-- [x] Hosting: a VPS (provider and domain to pick); Docker Compose + Caddy setup is ready.
-- [ ] MongoDB: Atlas free cluster or MongoDB on the VPS. Until then the in-memory store with a JSON snapshot works.
-- [ ] The 3 evaluation topics (example episodes in `eval/episodes/`: LLM hallucination detection, CRISPR off-target prediction, battery state-of-health).
-- [ ] Whether IdeaForecastBench data is downloadable; if not, build our own episodes.
-- [ ] Submit the GPU/credits request (feasibility report) by 2026-11-08.
-- [ ] Dark-mode map ramp: kept inverted for now (dense cells are light). Keep, or make "darker = more papers" in both themes.
+## 3. Decisions
 
-## 4. Tasks
+Made (keep unless there is a reason): gaps come from a user-confirmed map, verdicts are structured (the model only explains), the likelihood formula (1 − π) / ((1 − π) + π(1 − c·r)), exact quotes, the journal look and plain wording (all from the design session; see commit 29af7f3), plus today:
 
-Done in the first build session: T1 (commit; not pushed by request), T2 (keys: LLM keys copied, OpenAlex key requested and waiting for activation), T3 (backend restructure), T4 (models + contract), T5 (projects, scope, build, SSE, resume), T6 (web on the API), and most of weeks 2–7 of the schedule in PLAN.md §5.
+- **VPS hosting** with Docker Compose + Caddy.
+- **Claude Haiku 5.5 via OpenRouter** as the paid fallback (key capped at $50 on OpenRouter; ~$0.18 per full build). Remove `OPENROUTER_MODELS` from `.env` to go free-only.
+- **Sign-in last**; backend already provider-agnostic.
+- **Guided conversation is the default start**; manual setup stays available.
 
-Next, in order:
+Still open (details in `docs/NEEDS_FROM_YOU.md`):
 
-1. **Activate the OpenAlex key** and run a full-size build (`docs/TESTING_TODO.md` §1). Fix whatever the 15-minute target or rate limits reveal.
-2. **Human review of gap quality** on that map (`docs/TESTING_TODO.md` §2). This decides whether the scope prompt, the detector or the prior-work matching needs work before evaluation.
-3. **T7 deploy** on the VPS (`deploy/README.md`), with Atlas or the snapshot volume.
-4. **Choose the auth provider**, then add the web sign-in (backend already verifies tokens; the web client has `setTokenGetter`).
-5. **Gold set topic 1** and the first backtest episode (`eval/README.md`).
-6. Push the branch and open the PR when the team is ready.
+- [ ] Auth provider: Supabase Auth or Clerk.
+- [ ] MongoDB: Atlas free cluster or MongoDB on the VPS (until then: in-memory + `data/store.json`).
+- [ ] VPS provider and domain.
+- [ ] The 3 evaluation topics; final demo/report date; team and stream owners.
+- [ ] GPU/credits request by **2026-11-08**.
+- [ ] Whether Haiku should step in only after a free model has been busy for a while (cheaper, slower builds).
+- [ ] Dark-mode map ramp.
 
-## 5. Contracts the backend must honour
+## 4. Next tasks, in order
 
-- **Types:** `web/src/data/types.ts`. Field names and enums are what the UI renders. Gap kinds: `empty-cell | bridge | contradiction | persistent`. Verdicts: `open | partial | closed | unverified`.
-- **Gap ranking:** `rankGap` in `web/src/data/generate.ts`: detector score × P(open) × (0.5 + feasibility/2).
-- **P(open):** `pOpen` in `web/src/data/generate.ts` (same formula as section 2). A found closing paper sets `pOpenOverride`.
-- **Cells:** a gap appears on the map only if `gap.cell` has exactly the two displayed dimension ids as keys.
-- **Assistant reply:** `Reply` in `web/src/data/assistant.ts`. Text with blank-line paragraphs, `- ` bullets, `**bold**`, `[n]` citation markers matching `sources[n-1]`; optional `links` and `command` (`{type:'axes', x?, y?}` or `{type:'filter', kind}`).
-- **Build events:** the build screen shows stage, papers found, papers mapped, possible gaps, gaps checked, a year histogram, partial cell counts and log lines. Emit those in the SSE stream.
+1. **Gap quality on a topic you know** (`docs/TESTING_TODO.md` §2 and §8b): build one map through `/new`, mark the top 10 gaps meaningful / trivial / nonsense, spot-check "still open" ones on Google Scholar. This decides whether the next effort goes to dimensions, detection or prior-work matching.
+2. **Push and open the PR** so the team can see the work: `git push -u origin redesign/gap-cartography && gh pr create`.
+3. **Semantic Scholar key** → re-run the battery build and compare how many abstracts are recovered.
+4. **Deploy to the VPS** (`deploy/README.md`): needs the server, a domain, and the MongoDB choice.
+5. **Sign-in** once the provider is chosen (backend ready; web needs the provider's sign-in screen and `setTokenGetter`).
+6. **Evaluation**: gold set for topic 1 (`eval/README.md`), then the first backtest episode with `--dry-run` first to see request counts.
+7. Smaller items: run a split to completion and check the map afterwards; tighten the split-suggestion prompt (it once mixed kinds of values); phone-width check of the new cards; re-run the demo e2e.
 
-## 6. Pitfalls found during the design session
+## 5. Running it
 
-- **OpenAlex without a key** works but shares $0.10/day per IP; `mailto` no longer helps. The current `config.py` will hit this immediately.
-- **Semantic Scholar without a key** returns HTTP 429 even for a single request.
-- **React effects** must not return a value: `useEffect(() => window.scrollTo(0,0))` broke rendering in headless Chromium. Use block bodies.
-- **Headless screenshots** with `--virtual-time-budget` do not advance `requestAnimationFrame`, so the build animation never finishes there. Use `npm run e2e` (real time) for flows.
-- **Layouts** that change with the assistant panel open use container queries (`container-type: inline-size` on the page root), not media queries.
-- **Demo data** is generated deterministically from seeds (`web/src/data/seed.ts`, `generate.ts`); `holesFor` in `store.tsx` forces a few empty cells so demo maps have gaps.
-- **Fonts** load from Google Fonts; offline demos fall back to Georgia and system sans.
-- **The old `requirements.txt`** lacks `llama_index` (used only by the broken files) and still lists `neo4j`; clean it up during T3.
+```sh
+# backend (reads .env; keeps data in data/store.json without MONGODB_URI)
+.venv/bin/uvicorn backend.app:app --port 8000
+# web, real API                      # web, demo data only
+cd web && npm run dev                cd web && npm run dev:demo
+# tests
+.venv/bin/pytest -q                  cd web && npm run build
+```
 
-### Found during the build session
+`.env` holds: Groq, Gemini, Cerebras (billing off), NVIDIA (no working model set), OpenRouter (+ `OPENROUTER_MODELS=anthropic/claude-haiku-5.5`), OpenAlex (activated, $1/day). Every setting is documented in `.env.example`. `/api/health` shows providers, cool-downs and today's OpenAlex spend.
 
-- **OpenAlex semantic search** (`search.semantic`) allows about one request at a time; parallel calls get HTTP 429. The client serialises them with ~1 s spacing. Semantic search returns at most 50 results.
-- **OpenAlex budget**: responses carry `x-ratelimit-remaining-usd`; the client stops with a plain error when it reaches 0. Every request and LLM answer is cached in Mongo (`source_cache`, `llm_cache`), so rebuilding a topic is nearly free.
-- **Groq JSON mode** requires the word "json" in the messages; the prompt helper adds it. Cerebras returned HTTP 402 (billing) and NVIDIA retired `gpt-oss-120b` on 2026-09-03; the router cools such providers down for an hour and moves on.
-- **Quotes**: the model returns short fragments; extraction widens each verified span to its full sentence (still an exact substring).
-- **Agents' tests** use `backend/tests/fakes.py`; a new LLM task without a handler in `backend/tests/fake_handlers/<stage>.py` fails tests with ModuleNotFoundError.
+## 6. Contracts
 
-## 7. Kickoff prompt for the next session
+- **Types:** `web/src/data/types.ts` (maps, papers, gaps) and `web/src/data/conversation.ts` (question cards); backend models mirror them in `backend/store/models.py`. Gap kinds `empty-cell | bridge | contradiction | persistent`; verdicts `open | partial | closed | unverified`.
+- **API:** `docs/API.md`. Stored fields per collection: `COLLECTIONS` in `backend/store/mongo.py`.
+- **Ranking and likelihood:** `rankGap` / `pOpen` in `web/src/data/generate.ts`, mirrored in `backend/pipeline/confidence.py`.
+- **Assistant reply:** `Reply` in `web/src/data/assistant.ts` (text, `[n]` citations, sources, links, command, suggestions, ask, actions).
+- **Rules every module follows:** `backend/README.md` and `CLAUDE.md` (structured verdicts, exact quotes, everything cites, plain wording, no network in tests, a fake handler for every LLM task).
 
-> Read `CLAUDE.md`, `docs/HANDOFF.md`, `docs/NEEDS_FROM_YOU.md` and `docs/TESTING_TODO.md`. Run `.venv/bin/pytest -q` and `cd web && npm run build` to confirm the baseline. Then work through HANDOFF §4 "Next", starting with the full-size live build.
+## 7. Pitfalls
+
+- **OpenAlex:** semantic search allows ~1 request at a time (the client serialises it); keyless use shares $0.10/day per IP; a key works only after its activation email is clicked (the client retries a refused key every 5 min).
+- **Semantic Scholar** without a key returns 429; the code skips it silently.
+- **LLM providers:** Groq JSON mode needs the word "json" in the prompt (added by `prompts.system`); Gemini puts retry delays in the response body (parsed); Cerebras needs billing; NVIDIA's catalogue changes, so NVIDIA is off unless `NVIDIA_MODELS` is set.
+- **`dump()` drops `None` fields**, which suits TypeScript optional fields but not explicit nulls (the conversation endpoint re-adds `next: null`).
+- **Long-running Vite dev servers** can serve stale modules after many hot reloads ("does not provide an export named …"); restart the dev server.
+- **React effects** must not return a value; layouts that change with the assistant panel use container queries; headless screenshots don't advance `requestAnimationFrame` (use `npm run e2e`).
+- **Tests:** a new LLM task needs `backend/tests/fake_handlers/<stage>.py`; Crossref and OpenAlex are faked in `conftest.py`; the LLM cache is keyed by prompt, so repeated test questions need distinct text.
+
+## 8. Kickoff prompt for the next session
+
+> Read `CLAUDE.md`, `docs/HANDOFF.md`, `docs/NEEDS_FROM_YOU.md` and `docs/TESTING_TODO.md`. Run `.venv/bin/pytest -q` and `cd web && npm run build` to confirm the baseline. Then ask me for my notes from the gap-quality review (HANDOFF §4.1) and work through §4 from there.
