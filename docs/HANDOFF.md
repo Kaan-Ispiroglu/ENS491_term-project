@@ -1,18 +1,21 @@
-# Handoff: start building ResearchLens
+# Handoff: ResearchLens after the first build session
 
-Written 2026-10-25 at the end of the design session. Everything below is the state of the repository at that point. Read this, then `docs/PLAN.md`, before writing code.
+Updated 2026-10-26 after the overnight build session (the design-session handoff is in git history, commit 29af7f3). Read this, then `docs/PLAN.md`, `docs/NEEDS_FROM_YOU.md` and `docs/TESTING_TODO.md`.
 
 ## 1. Where things stand
 
 | Piece | State |
 | --- | --- |
-| Design | Done. [Design doc](https://claude.ai/artifact/LEttVHSZzJohQQSJdX4vYC) (Claude Docs): workflow, detectors, prior-work check, P(open), evaluation, state of the art with sources, model stack, toolbox. |
-| Build plan | Done. `docs/PLAN.md`: scope for the term, architecture, API, pipeline v1, evaluation, 11-week schedule, team split, budget, risks. |
-| Compute request | Done. [Feasibility report](https://claude.ai/artifact/3pesxNEKDtStETwpKeNXZ4): ~200 GPU-hours on one 80 GB GPU + $100–250 API credits, to submit by 2026-11-08. |
-| Web UI (`web/`) | Done on demo data. All screens, the research assistant (scripted answers), light and dark themes, mobile layout. `npm run build` and `npm run e2e` pass with no console errors. |
-| Backend | Legacy only. The top-level Python files are the old pipeline (top-5 abstracts → LLM gap list). None of the new pipeline exists yet. |
-| Deployment | Nothing deployed. |
-| Git | All of the above is uncommitted in the working tree, unless someone committed it after this was written. Check `git status` first. |
+| Design | Done. [Design doc](https://claude.ai/artifact/LEttVHSZzJohQQSJdX4vYC) (Claude Docs). |
+| Build plan | `docs/PLAN.md`. Weeks 1–7 of the schedule are implemented in code (not yet evaluated); see §4. |
+| Compute request | [Feasibility report](https://claude.ai/artifact/3pesxNEKDtStETwpKeNXZ4): submit by 2026-11-08. |
+| Backend (`backend/`) | Full pipeline: scope → harvest (OpenAlex keyword + semantic, year bands, citation snowballing) → screen → extract (quote-verified) → coverage (two-channel estimate) → detect (unstudied combinations over every dimension pair, neighbour + factorization scores, plausibility filter, recurring limitations) → prior-work check (structured facet matching) → confidence → cited reports; nightly watch. REST + SSE API per `docs/API.md`; grounded assistant; JWT sign-in via JWKS (off until a provider is chosen). Offline test suite passes. |
+| Live run | One real build ran end to end on 2026-10-25 (details in `docs/TESTING_TODO.md`). A full-size build waits for the OpenAlex key activation. |
+| Web UI (`web/`) | Talks to the real API by default; `VITE_DEMO=1` keeps the demo. Build screen driven by SSE; real assistant; gap actions. `npm run build` and the demo e2e pass. |
+| Evaluation (`eval/`) | Annotation guide, sample export, κ / F1 / extraction accuracy, calibration plots, backtest harness with 3 example episodes, baselines (legacy pipeline, plain LLM, link prediction), ablations, leakage-control router. Nothing run live yet. |
+| Deployment | Docker Compose + Caddy for a VPS (`deploy/README.md`), plus Render/Railway configs and GitHub Actions CI. Not deployed; images never built (no Docker on the dev machine). |
+| Git | Branch `redesign/gap-cartography`, committed locally, **not pushed** (by request). |
+| Legacy code | Removed (`server.py`, `analyze.py`, … are in git history at 29af7f3; the legacy baseline in `eval/baselines/legacy.py` reimplements the old pipeline). |
 
 ## 2. Decisions already made (do not reopen without a reason)
 
@@ -36,46 +39,26 @@ Written 2026-10-25 at the end of the design session. Everything below is the sta
 
 - [ ] Exact final demo and report date (plan assumes the week of 2027-01-04).
 - [ ] Team members and who owns pipeline / platform / evaluation (PLAN.md §5).
-- [ ] Auth provider: Supabase Auth or Clerk.
-- [ ] Backend host: Render or Railway (smallest always-on instance).
-- [ ] The 3 evaluation topics.
+- [ ] Auth provider: Supabase Auth or Clerk (agreed to do sign-in last; the backend accepts any JWKS provider).
+- [x] Hosting: a VPS (provider and domain to pick); Docker Compose + Caddy setup is ready.
+- [ ] MongoDB: Atlas free cluster or MongoDB on the VPS. Until then the in-memory store with a JSON snapshot works.
+- [ ] The 3 evaluation topics (example episodes in `eval/episodes/`: LLM hallucination detection, CRISPR off-target prediction, battery state-of-health).
 - [ ] Whether IdeaForecastBench data is downloadable; if not, build our own episodes.
 - [ ] Submit the GPU/credits request (feasibility report) by 2026-11-08.
-- [ ] Dark-mode map ramp: currently inverted (dense cells are light). Keep, or make "darker = more papers" in both themes.
+- [ ] Dark-mode map ramp: kept inverted for now (dense cells are light). Keep, or make "darker = more papers" in both themes.
 
-## 4. First tasks for the build session, in order
+## 4. Tasks
 
-Each task ends in something that can be checked. Do not start the next until the check passes.
+Done in the first build session: T1 (commit; not pushed by request), T2 (keys: LLM keys copied, OpenAlex key requested and waiting for activation), T3 (backend restructure), T4 (models + contract), T5 (projects, scope, build, SSE, resume), T6 (web on the API), and most of weeks 2–7 of the schedule in PLAN.md §5.
 
-### T1. Commit the current state
-Commit the design-session work (web UI, docs, CLAUDE.md, `.env.example`, e2e runner) on a branch, e.g. `redesign/gap-cartography`, and open a PR so teammates can see it.
-**Check:** `git status` clean; PR exists.
+Next, in order:
 
-### T2. Keys and environment
-Get a free OpenAlex API key and a Semantic Scholar API key; create `.env` from `.env.example`.
-**Check:** `curl "https://api.openalex.org/works?search=test&per-page=1&api_key=$OPENALEX_API_KEY"` returns results without the "shares one free daily budget" notice; a Semantic Scholar search with the key returns 200, not 429.
-
-### T3. Restructure the backend
-Create `backend/` as in PLAN.md §2. Move `sources.py`, `llm.py`, `db.py`, `scheduler.py` into it; switch OpenAlex from `mailto` to `api_key`; add `search.semantic` as a second backend. Delete `main.py`, `graph_store.py`, `query.py` (broken). Keep the old `server.py` endpoints working until the new ones replace them, or remove them deliberately.
-**Check:** `uvicorn backend.app:app` starts; `GET /api/health` reports Mongo and providers; `pytest backend/tests` passes with recorded fixtures (no network in tests).
-
-### T4. Data models and contract
-Pydantic models in `backend/store/models.py` mirroring `web/src/data/types.ts` (Project, Dimension, Paper, Gap, Confidence, Quote, PriorWork, WatchEvent). Collections as in the design doc.
-**Check:** a test round-trips a seeded project through Mongo and serialises to the exact JSON shape the web types expect.
-
-### T5. Projects, scope and build skeleton
-Endpoints `POST/GET /api/projects`, `POST/PUT /api/projects/{id}/scope`, `POST /api/projects/{id}/build`, `GET /api/projects/{id}/build/events` (SSE). The job runner runs stages in order, stores progress in Mongo, and can resume a crashed build from its last finished stage. Stages may be stubs at first.
-**Check:** curl the SSE endpoint and see stage events; kill the server mid-build, restart, and see it resume.
-
-### T6. Web talks to the API
-Add `web/src/api/client.ts`. Replace the demo store's functions behind a flag: `VITE_DEMO=1` keeps today's behaviour, otherwise the real API is used. Start with maps list, scope and build screens.
-**Check:** with the backend running and `VITE_DEMO` unset, creating a map goes through the API and the build screen shows SSE progress; with `VITE_DEMO=1`, `npm run e2e` still passes.
-
-### T7. Deploy the skeleton
-Frontend on Vercel, backend on the chosen host, Atlas connected, CORS limited to `WEB_ORIGIN`.
-**Check:** the public URL loads the UI and `/api/health` is green.
-
-After T7, follow the week-by-week schedule in PLAN.md §5 (harvest, extract, detect, prior-work check, P(open), reports, auth, evaluation).
+1. **Activate the OpenAlex key** and run a full-size build (`docs/TESTING_TODO.md` §1). Fix whatever the 15-minute target or rate limits reveal.
+2. **Human review of gap quality** on that map (`docs/TESTING_TODO.md` §2). This decides whether the scope prompt, the detector or the prior-work matching needs work before evaluation.
+3. **T7 deploy** on the VPS (`deploy/README.md`), with Atlas or the snapshot volume.
+4. **Choose the auth provider**, then add the web sign-in (backend already verifies tokens; the web client has `setTokenGetter`).
+5. **Gold set topic 1** and the first backtest episode (`eval/README.md`).
+6. Push the branch and open the PR when the team is ready.
 
 ## 5. Contracts the backend must honour
 
@@ -97,6 +80,14 @@ After T7, follow the week-by-week schedule in PLAN.md §5 (harvest, extract, det
 - **Fonts** load from Google Fonts; offline demos fall back to Georgia and system sans.
 - **The old `requirements.txt`** lacks `llama_index` (used only by the broken files) and still lists `neo4j`; clean it up during T3.
 
+### Found during the build session
+
+- **OpenAlex semantic search** (`search.semantic`) allows about one request at a time; parallel calls get HTTP 429. The client serialises them with ~1 s spacing. Semantic search returns at most 50 results.
+- **OpenAlex budget**: responses carry `x-ratelimit-remaining-usd`; the client stops with a plain error when it reaches 0. Every request and LLM answer is cached in Mongo (`source_cache`, `llm_cache`), so rebuilding a topic is nearly free.
+- **Groq JSON mode** requires the word "json" in the messages; the prompt helper adds it. Cerebras returned HTTP 402 (billing) and NVIDIA retired `gpt-oss-120b` on 2026-09-03; the router cools such providers down for an hour and moves on.
+- **Quotes**: the model returns short fragments; extraction widens each verified span to its full sentence (still an exact substring).
+- **Agents' tests** use `backend/tests/fakes.py`; a new LLM task without a handler in `backend/tests/fake_handlers/<stage>.py` fails tests with ModuleNotFoundError.
+
 ## 7. Kickoff prompt for the next session
 
-> Read `CLAUDE.md`, `docs/HANDOFF.md` and `docs/PLAN.md`. We are starting the build. Do task T1 from the handoff, then T2 (I will provide the keys), then T3. Stop after each task and show me the check passing before moving on.
+> Read `CLAUDE.md`, `docs/HANDOFF.md`, `docs/NEEDS_FROM_YOU.md` and `docs/TESTING_TODO.md`. Run `.venv/bin/pytest -q` and `cd web && npm run build` to confirm the baseline. Then work through HANDOFF §4 "Next", starting with the full-size live build.

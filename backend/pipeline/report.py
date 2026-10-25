@@ -212,7 +212,7 @@ async def write_report(ctx: StageContext, gap: dict[str, Any], papers: list[dict
 async def run(ctx: StageContext) -> None:
     gaps = list(
         ctx.db.gaps.find(
-            {"projectId": ctx.project_id, "verdict": {"$in": ["open", "partial"]}, "dismissed": {"$in": [None, False, ""]}}
+            {"projectId": ctx.project_id, "verdict": {"$in": ["open", "partial"]}, "dismissed": None}
         )
     )
     gaps.sort(key=lambda g: -(g.get("rank") or 0))

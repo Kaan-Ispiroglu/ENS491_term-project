@@ -91,3 +91,5 @@ async def run(ctx: StageContext) -> None:
     await ctx.count(found=len(papers))
     await ctx.snapshot()
     await ctx.log(f"{kept} of {len(papers)} papers are about your topic")
+    if kept == 0:
+        await ctx.log("None of the papers found are about your topic, so the map will be empty. Try wording the topic more broadly.")

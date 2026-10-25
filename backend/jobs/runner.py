@@ -63,6 +63,11 @@ def start_build(project_id: str, *, until: str | None = None, stages: list[str] 
     running = db.jobs.find_one({"projectId": project_id, "state": {"$in": ["queued", "running"]}})
     if running and running["_id"] in _tasks and not _tasks[running["_id"]].done():
         return running["_id"]
+    # Unfinished jobs without a live task are stale; retire them so a restart does not resume two builds.
+    db.jobs.update_many(
+        {"projectId": project_id, "state": {"$in": ["queued", "running"]}},
+        {"$set": {"state": "failed", "error": "replaced by a new build", "finishedAt": now()}},
+    )
     build_id = uuid.uuid4().hex[:12]
     names = stages or [s for s, _ in STAGES]
     db.jobs.insert_one(
@@ -125,10 +130,11 @@ async def run_job(build_id: str) -> None:
             )
             await _emit("stage", {"stage": name, "uiStage": ui_stage.get(name, name), "state": "done"})
             save_snapshot()
-        db.jobs.update_one({"_id": build_id}, {"$set": {"state": "done", "finishedAt": now()}})
         db.projects.update_one({"_id": project_id}, {"$set": {"status": "ready", "builtOn": today()}})
         await ctx.snapshot()
+        # The event goes in before the job reads as finished, so the event stream always sees it.
         await _emit("done", {"projectId": project_id})
+        db.jobs.update_one({"_id": build_id}, {"$set": {"state": "done", "finishedAt": now()}})
     except asyncio.CancelledError:
         # Server shutting down: leave the job "running" so it resumes on restart.
         raise
@@ -136,13 +142,15 @@ async def run_job(build_id: str) -> None:
         log.exception("build %s failed", build_id)
         current = db.jobs.find_one({"_id": build_id})
         idx = next((i for i, s in enumerate(current["stages"]) if s["state"] == "running"), None)
-        update: dict[str, Any] = {"state": "failed", "error": str(e)[:500], "finishedAt": now()}
+        message = _plain_error(e)  # raw exception text can hold provider responses; keep it in the log only
+        update: dict[str, Any] = {"error": message}
         if idx is not None:
             update[f"stages.{idx}.state"] = "failed"
-            update[f"stages.{idx}.error"] = str(e)[:500]
+            update[f"stages.{idx}.error"] = message
         db.jobs.update_one({"_id": build_id}, {"$set": update})
         db.projects.update_one({"_id": project_id}, {"$set": {"status": "scoping"}})
-        await _emit("error", {"message": _plain_error(e)})
+        await _emit("error", {"message": message})
+        db.jobs.update_one({"_id": build_id}, {"$set": {"state": "failed", "finishedAt": now()}})
     finally:
         save_snapshot()
         _tasks.pop(build_id, None)

@@ -229,13 +229,12 @@ def _verified_quote(p: dict[str, Any], lim: dict[str, Any]) -> dict[str, Any] | 
     title, abstract = p.get("title") or "", p.get("abstract") or ""
     text = (lim.get("text") or "").strip()
     span = lim.get("span") or []
-    for source in (title + "\n" + abstract, abstract):
-        if len(span) == 2 and source[span[0] : span[1]] == lim.get("text"):
-            return {"text": lim["text"], "span": (int(span[0]), int(span[1])), "src": source}
-    for source in (title + "\n" + abstract, abstract):
-        found = find_span(source, text)
-        if found:
-            return {"text": source[found[0] : found[1]], "span": found, "src": source}
+    source = title + "\n" + abstract
+    if len(span) == 2 and source[span[0] : span[1]] == lim.get("text"):
+        return {"text": lim["text"], "span": (int(span[0]), int(span[1])), "src": source}
+    found = find_span(source, text)
+    if found:
+        return {"text": source[found[0] : found[1]], "span": found, "src": source}
     return None
 
 
@@ -299,7 +298,7 @@ def limitation_gap(ctx: StageContext, g: dict[str, Any]) -> dict[str, Any]:
     label = g["label"]
     quotes = [
         {"text": q["text"], "paper": p.get("title", ""), "authors": p.get("authors", ""), "year": p["year"],
-         "section": "Abstract", "span": list(q["span"])}
+         "section": "Title" if q["span"][1] <= len(p.get("title") or "") else "Abstract", "span": list(q["span"])}
         for p, q in sorted(members, key=lambda m: (m[0]["year"], m[0]["id"]))[:MAX_QUOTES]
     ]
     key = f"persistent|{label.lower()}" + ("|" + "=".join(next(iter(cell.items()))) if cell else "")

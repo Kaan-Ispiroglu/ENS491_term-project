@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+import re
 from typing import Any
 
 from backend.llm.router import get_router
@@ -18,7 +19,7 @@ from backend.pipeline import extract as extract_mod
 from backend.pipeline.base import StageContext, dim_name, dim_value_label, now, today, tokens
 from backend.pipeline.report import compute_rank
 from backend.llm.prompts import system
-from backend.sources.openalex import get_openalex
+from backend.sources.openalex import OpenAlexError, get_openalex
 from backend.store.mongo import get_db
 
 log = logging.getLogger(__name__)
@@ -26,6 +27,7 @@ log = logging.getLogger(__name__)
 CONCURRENCY = 3
 KEEP_CANDIDATES = 15
 P_OPEN_CLOSED = 0.03
+_JARGON = re.compile(r"\b(partial(ly)?|classif\w*|verdicts?|tribunal|dossier|facets?)\b|P\(open\)", re.I)
 _STOP = {"of", "the", "a", "an", "and", "or", "for", "in", "on", "to", "with", "by", "based"}
 
 QUERIES_SCHEMA = {
@@ -99,23 +101,30 @@ async def explain(
         missing = next((lab for lab in labels if lab not in {f[1] for f in facts}), labels[1])
         template = f"{who} cover {matched} but do not clearly address {missing}, so the gap is only partly open."
     body = "\n".join(f"- {n}: {lab}. Quote: “{q}”" for n, lab, q in facts)
+    relation = (
+        "the paper studies both ideas together"
+        if verdict == "closes"
+        else "the paper studies one of the two ideas but does not clearly address the other"
+    )
     prompt = (
-        f"VERDICT: {verdict}\nGAP: {labels[0]} × {labels[1]}\nPAPER: {paper.get('title', '')}\n"
-        f"AUTHORS: {paper.get('authors', '')} ({paper.get('year', '')})\nMATCHED FACETS:\n{body}"
+        f"RELATION: {relation}\nGAP: {labels[0]} × {labels[1]}\nPAPER: {paper.get('title', '')}\n"
+        f"AUTHORS: {paper.get('authors', '')} ({paper.get('year', '')})\nWHAT THE PAPER STATES:\n{body}"
     )
     try:
         out = await llm.json(
             task="tribunal.explain",
             system=system(
                 "tribunal.explain",
-                "Explain, in one or two plain sentences, why the paper leads to the given verdict. "
-                "Use only the facts given. Do not question or change the verdict.",
+                "Write one or two plain sentences for a researcher saying how this paper relates to the gap, "
+                "for example: \"Okafor (2023) comes closest: it studies X but not Y.\" or \"Okafor (2023) study X "
+                "together with Y.\" Use only the facts given and name the authors and year. Do not use the words "
+                "partial, classified, verdict, match or facet, and do not argue with the stated relation.",
             ),
             prompt=prompt,
             schema=EXPLAIN_SCHEMA,
         )
         text = str(out.get("text", "")).strip()
-        return text if 10 <= len(text) <= 500 else template
+        return text if 10 <= len(text) <= 500 and not _JARGON.search(text) else template
     except Exception:
         return template
 
@@ -145,11 +154,13 @@ async def write_queries(ctx_llm: Any, labels: list[str], topic: str) -> list[str
     return list(dict.fromkeys(qs))[:5] or fallback_queries(labels, topic)
 
 
-async def _search(oa: Any, query: str, mode: str, until: str | None) -> list[dict[str, Any]]:
+async def _search(oa: Any, query: str, mode: str, until: str | None) -> list[dict[str, Any]] | None:
+    """Results, or None when the search failed (so a dead service is not read as 'nothing found')."""
     try:
         return await oa.search(query, mode=mode, until=until, per_page=25)
-    except Exception:
-        return []
+    except Exception as e:
+        log.warning("prior-work search failed: %s", e)
+        return None
 
 
 def neighbours(map_papers: list[dict[str, Any]], cell: dict[str, str]) -> list[dict[str, Any]]:
@@ -186,18 +197,22 @@ async def gather_candidates(
     for p in neighbours(map_papers, cell):
         jobs.append(_cited_by(ctx.openalex, p["id"], ctx.until))
     found: dict[str, dict[str, Any]] = {}
-    for batch in await asyncio.gather(*jobs):
-        for p in batch:
+    results = await asyncio.gather(*jobs)
+    if jobs and all(r is None for r in results):
+        raise OpenAlexError("OpenAlex: every prior-work search failed")
+    for batch in results:
+        for p in batch or []:
             found.setdefault(p["id"], p)
     in_map = {p["id"] for p in map_papers}
     return rank_candidates(list(found.values()), labels, ctx.project["topic"], in_map)
 
 
-async def _cited_by(oa: Any, work_id: str, until: str | None) -> list[dict[str, Any]]:
+async def _cited_by(oa: Any, work_id: str, until: str | None) -> list[dict[str, Any]] | None:
     try:
         return await oa.cited_by(work_id, until=until, per_page=25)
-    except Exception:
-        return []
+    except Exception as e:
+        log.warning("citation lookup failed: %s", e)
+        return None
 
 
 # ── Verdict and storage ──────────────────────────────────────────────────────
@@ -319,7 +334,7 @@ async def run(ctx: StageContext) -> None:
     gaps = [
         g
         for g in ctx.db.gaps.find({"projectId": ctx.project_id, "kind": "empty-cell"})
-        if len(g.get("cell") or {}) == 2 and not g.get("dismissed")
+        if len(g.get("cell") or {}) == 2 and g.get("dismissed") is None
     ]
     gaps.sort(key=lambda g: -(g.get("detectorScore") or 0))
     gaps = gaps[: ctx.settings.tribunal_top_k]
@@ -356,8 +371,8 @@ async def check_challenge(project: dict[str, Any], gap: dict[str, Any], doi: str
     dims = project["dims"]
     cell = gap.get("cell") or {}
     gap_id = gap.get("_id") or gap.get("id")
-    db.challenges.replace_one(
-        {"_id": gap_id}, {"_id": gap_id, "projectId": project["_id"], "doi": doi, "state": "checking"}, upsert=True
+    db.challenges.update_one(
+        {"_id": gap_id}, {"$set": {"projectId": project["_id"], "doi": doi, "state": "checking"}}, upsert=True
     )
     result: dict[str, Any] = {"outcome": "not-found", "text": "", "priorWork": None}
     paper = None
@@ -366,9 +381,9 @@ async def check_challenge(project: dict[str, Any], gap: dict[str, Any], doi: str
     except Exception:
         paper = None
     if paper is None:
-        result["text"] = "We could not find a paper with that DOI, so the verdict stays."
+        result["text"] = "We could not find a paper with that DOI, so the assessment of this gap does not change."
     elif len(cell) != 2 or not (paper.get("abstract") or "").strip():
-        result.update(outcome="unrelated", text="We could not read enough of that paper to compare it with this gap, so the verdict stays.")
+        result.update(outcome="unrelated", text="We could not read enough of that paper to compare it with this gap, so the assessment of this gap does not change.")
     else:
         llm = get_router()
         extraction = (await extract_mod.extract_papers(llm, dims, [paper], project["topic"]))[0]
@@ -385,16 +400,16 @@ async def check_challenge(project: dict[str, Any], gap: dict[str, Any], doi: str
             result.update(
                 outcome="partial",
                 priorWork=prior_work(paper, why),
-                text="We read the paper you named. Its extracted facets match one dimension of this gap but not both, so the verdict stays.",
+                text="We read the paper you named. It covers one side of this gap but not both, so the assessment of this gap does not change.",
             )
         else:
             result.update(
                 outcome="unrelated",
-                text="We read the paper you named. Its extracted facets match neither value of this gap, so the verdict stays.",
+                text="We read the paper you named. It covers neither side of this gap, so the assessment of this gap does not change.",
             )
-    db.challenges.replace_one(
+    db.challenges.update_one(
         {"_id": gap_id},
-        {"_id": gap_id, "projectId": project["_id"], "doi": doi, "state": "done", "outcome": result["text"], "checkedOn": today()},
+        {"$set": {"projectId": project["_id"], "doi": doi, "state": "done", "outcome": result["text"], "checkedOn": today()}},
         upsert=True,
     )
     return result

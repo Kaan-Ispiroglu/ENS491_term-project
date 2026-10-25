@@ -16,11 +16,11 @@ def handle(system: str, prompt: str, schema: dict | None) -> dict:
         a, b, topic = _field(prompt, "VALUE_1"), _field(prompt, "VALUE_2"), _field(prompt, "TOPIC")
         return {"queries": [f"{a} {b}", f"{b} {a} {topic}", f"{a} applied to {b}", f"{b} with {a} approach"]}
     if task == "tribunal.explain":
-        verdict, gap = _field(prompt, "VERDICT"), _field(prompt, "GAP")
+        relation, gap = _field(prompt, "RELATION"), _field(prompt, "GAP")
         authors = _field(prompt, "AUTHORS")
         quote = re.search(r"Quote: “(.*)”", prompt)
         q = f" It says: “{quote.group(1)}”" if quote else ""
-        if verdict == "closes":
+        if "both ideas" in relation:
             return {"text": f"{authors} study this combination ({gap}).{q}"}
-        return {"text": f"{authors} cover only part of {gap}.{q}"}
+        return {"text": f"{authors} come closest to {gap}: they study one of the two but not the other.{q}"}
     raise ValueError(f"unknown task {task}")

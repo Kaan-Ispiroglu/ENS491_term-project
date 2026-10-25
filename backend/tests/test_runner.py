@@ -83,7 +83,7 @@ def test_failing_stage_fails_the_job_with_plain_error(db, project, monkeypatch):
 
     job = db.jobs.find_one({"_id": build_id})
     assert job["state"] == "failed"
-    assert "boom" in job["error"]
+    assert "boom" not in job["error"] and job["error"].startswith("The build stopped")
     failed_stage = next(s for s in job["stages"] if s["name"] == "stage_two")
     assert failed_stage["state"] == "failed"
 

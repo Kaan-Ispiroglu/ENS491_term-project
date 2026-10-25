@@ -14,11 +14,14 @@ CONTRACT (other stages import these signatures):
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Any, Awaitable, Callable
 
 from backend.llm.prompts import system
 from backend.llm.router import LLMError
 from backend.pipeline.base import StageContext, find_span, now, sentence_span
+
+log = logging.getLogger(__name__)
 
 BATCH_SIZE = 10
 CONCURRENCY = 4
@@ -121,8 +124,8 @@ def _verify(dims: list[dict[str, Any]], paper: dict[str, Any], entry: dict[str, 
     return out, dropped
 
 
-async def _call(llm, dims, papers, topic) -> dict[int, dict[str, Any]]:
-    """One LLM call; entries keyed by the batch-local number. A failed call yields nothing."""
+async def _call(llm, dims, papers, topic) -> dict[int, dict[str, Any]] | None:
+    """One LLM call; entries keyed by the batch-local number. None if the call itself failed."""
     try:
         res = await llm.json(
             task="extract.batch",
@@ -130,8 +133,9 @@ async def _call(llm, dims, papers, topic) -> dict[int, dict[str, Any]]:
             prompt=_prompt(dims, papers, topic),
             schema=SCHEMA,
         )
-    except Exception:
-        return {}
+    except Exception as e:
+        log.warning("extraction call failed: %s", e)
+        return None
     entries: dict[int, dict[str, Any]] = {}
     for e in (res or {}).get("papers") or []:
         n = e.get("n")
@@ -142,11 +146,14 @@ async def _call(llm, dims, papers, topic) -> dict[int, dict[str, Any]]:
 
 async def _extract_batch(llm, dims, batch, topic) -> tuple[list[dict[str, Any]], dict[str, int]]:
     entries = await _call(llm, dims, batch, topic)
-    stats = {"dropped": 0, "retried": 0, "failed": 0}
+    stats = {"dropped": 0, "retried": 0, "failed": 0, "errors": int(entries is None)}
+    entries = entries or {}
     missing = [i for i in range(len(batch)) if i + 1 not in entries]
     if missing:
         stats["retried"] = len(missing)
         again = await _call(llm, dims, [batch[i] for i in missing], topic)
+        stats["errors"] += int(again is None)
+        again = again or {}
         for k, i in enumerate(missing, 1):
             if k in again:
                 entries[i + 1] = again[k]
@@ -170,7 +177,7 @@ async def extract_with_stats(
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     """Like extract_papers, plus totals {dropped, retried, failed}; `on_batch(start, results, stats)` fires per batch."""
     results: list[dict[str, Any]] = [{} for _ in papers]
-    totals = {"dropped": 0, "retried": 0, "failed": 0}
+    totals = {"dropped": 0, "retried": 0, "failed": 0, "errors": 0}
     sem = asyncio.Semaphore(CONCURRENCY)
 
     async def work(start: int) -> None:
@@ -187,7 +194,10 @@ async def extract_with_stats(
 
 
 async def extract_papers(llm, dims: list[dict], papers: list[dict], topic: str) -> list[dict]:
-    results, _ = await extract_with_stats(llm, dims, papers, topic)
+    results, totals = await extract_with_stats(llm, dims, papers, topic)
+    if papers and totals["errors"] and totals["failed"] == len(papers):
+        # Nothing was read because the model services failed; callers must not treat that as "no match".
+        raise LLMError("extract: all providers failed, no paper could be read")
     return results
 
 

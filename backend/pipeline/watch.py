@@ -37,14 +37,18 @@ async def _new_papers(gap: dict[str, Any], project: dict[str, Any], since: str) 
     queries = (gap.get("tribunal") or {}).get("queries") or fallback_queries(labels, project["topic"])
     years = (int(since[:4] or 0) or date.today().year, date.today().year)
     found: dict[str, dict[str, Any]] = {}
+    failed = 0
     for q in queries:
         try:
             hits = await oa.search(q, years=years, per_page=25, sort="publication_date:desc")
         except Exception:
+            failed += 1
             continue
         for p in hits:
             if (p.get("publicationDate") or "") > since and (p.get("abstract") or "").strip():
                 found.setdefault(p["id"], p)
+    if queries and failed == len(queries):
+        raise RuntimeError("every search failed; the gap is checked again next time")
     seen = set((gap.get("watch") or {}).get("seen") or [])
     return [p for p in found.values() if p["id"] not in seen]
 
