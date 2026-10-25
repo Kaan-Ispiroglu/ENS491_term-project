@@ -1,0 +1,89 @@
+.stamp {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 7px 1px;
+  font-family: var(--f-read);
+  font-variant-caps: all-small-caps;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  border: 1px solid currentColor;
+  border-radius: var(--r-1);
+}
+
+.stamp-sm {
+  height: 20px;
+  padding: 0 6px 1px;
+  font-size: 14px;
+}
+
+.stamp-lg {
+  height: 28px;
+  padding: 0 10px 1px;
+  font-size: 17px;
+}
+
+.stamp-open {
+  color: var(--mark);
+  background: var(--mark-tint);
+}
+
+.stamp-partial {
+  color: var(--mark);
+  border-style: dashed;
+}
+
+.stamp-closed {
+  color: var(--ink-3);
+}
+
+.stamp-unverified {
+  color: var(--ink-3);
+  border-style: dotted;
+}
+
+.kind-glyph {
+  flex: none;
+  display: block;
+}
+
+.prob {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.prob-track {
+  position: relative;
+  width: 56px;
+  height: 3px;
+  background: var(--rule-2);
+  overflow: hidden;
+}
+
+.prob-compact .prob-track {
+  width: 34px;
+}
+
+.prob-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--mark);
+}
+
+.prob-num {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  min-width: 2.6em;
+  text-align: right;
+}
+
+.prob-none {
+  font-size: 13px;
+  font-style: italic;
+  color: var(--ink-3);
+  font-family: var(--f-read);
+}

@@ -1,0 +1,115 @@
+// Shapes mirror the API in the design doc (projects, schemas, papers, gaps,
+// verdicts, dossiers). The demo store in ./store.ts implements them locally.
+
+export type DimId = string;
+export type ValueId = string;
+
+export interface DimValue {
+  id: ValueId;
+  label: string;
+}
+
+export interface Dimension {
+  id: DimId;
+  name: string;
+  values: DimValue[];
+}
+
+export interface Paper {
+  id: string;
+  title: string;
+  authors: string;
+  year: number;
+  venue: string;
+  citations: number;
+  openAccess: boolean;
+  facets: Record<DimId, ValueId>;
+}
+
+export type GapKind = 'empty-cell' | 'bridge' | 'contradiction' | 'persistent';
+export type Verdict = 'open' | 'partial' | 'closed' | 'unverified';
+
+export interface Quote {
+  text: string;
+  paper: string;
+  authors: string;
+  year: number;
+  section: string;
+  span: [number, number];
+}
+
+export interface PriorWork {
+  paper: string;
+  authors: string;
+  year: number;
+  why: string;
+}
+
+export interface Confidence {
+  /** Prior chance this kind of candidate is already filled. */
+  prior: number;
+  /** Estimated search coverage (capture–recapture). */
+  coverage: number;
+  /** Extraction recall measured on the gold set. */
+  extraction: number;
+  papersChecked: number;
+}
+
+export interface StudySketch {
+  data: string;
+  method: string;
+  baseline: string;
+  metric: string;
+}
+
+export interface Gap {
+  id: string;
+  kind: GapKind;
+  title: string;
+  claim: string;
+  /** Map coordinates for empty cells; partial for other kinds. */
+  cell?: Record<DimId, ValueId>;
+  verdict: Verdict;
+  confidence?: Confidence;
+  /** Set when a closing paper overrides the formula. */
+  pOpenOverride?: number;
+  detectorScore: number;
+  feasibility: number;
+  grounds: string[];
+  warrant: string;
+  quotes: Quote[];
+  rebuttal?: PriorWork;
+  closedBy?: PriorWork;
+  question: string;
+  study: StudySketch;
+  detectedOn: string;
+}
+
+export type Goal = 'thesis' | 'grant' | 'related-work';
+export type ProjectStatus = 'scoping' | 'building' | 'ready';
+
+export interface WatchEvent {
+  gapId: string;
+  date: string;
+  kind: 'closed' | 'strengthened' | 'weakened' | 'new-evidence';
+  text: string;
+}
+
+export interface Project {
+  id: string;
+  topic: string;
+  goal: Goal;
+  window: [number, number];
+  status: ProjectStatus;
+  dims: Dimension[];
+  papers: Paper[];
+  gaps: Gap[];
+  implausible: Array<Record<DimId, ValueId>>;
+  createdOn: string;
+  builtOn?: string;
+  coverage: number;
+  sinceLastVisit: string[];
+  events: WatchEvent[];
+  seed: number;
+  demo: boolean;
+}

@@ -1,0 +1,131 @@
+.watch {
+  max-width: 980px;
+  margin: 0 auto;
+  display: grid;
+  gap: 28px;
+}
+
+.watch-head {
+  display: grid;
+  gap: 8px;
+}
+
+.watch-title {
+  font-size: clamp(36px, 4.6vw, 60px);
+}
+
+.watch-sub {
+  max-width: 60ch;
+  color: var(--ink-2);
+  font-size: 16px;
+}
+
+.watch-empty {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  padding: 28px;
+  border: 1.5px dashed var(--rule);
+  border-radius: var(--r-3);
+  color: var(--ink-2);
+}
+
+.watch-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-3);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.watch-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: start;
+  padding: 18px 20px;
+}
+
+.watch-row + .watch-row {
+  border-top: 1px solid var(--rule-2);
+}
+
+.watch-row .kind-glyph {
+  margin-top: 3px;
+}
+
+.watch-main {
+  display: grid;
+  gap: 3px;
+}
+
+.watch-gap {
+  font-weight: 650;
+  font-size: 17px;
+  text-decoration: none;
+  line-height: 1.3;
+}
+
+.watch-gap:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--mark);
+  text-underline-offset: 3px;
+}
+
+.watch-row.is-closed .watch-gap {
+  color: var(--ink-3);
+}
+
+.watch-project {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.watch-event {
+  margin-top: 6px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.watch-event .t-data {
+  font-size: 11px;
+  color: var(--ink-3);
+  margin-right: 6px;
+}
+
+.ev-closed {
+  color: var(--ink);
+}
+
+.ev-strengthened {
+  color: var(--mark-ink);
+}
+
+.watch-right {
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+}
+
+.watch-stop {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+@media (max-width: 640px) {
+  .watch-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .watch-right {
+    grid-column: 2;
+    justify-items: start;
+    grid-auto-flow: column;
+    align-items: center;
+  }
+}

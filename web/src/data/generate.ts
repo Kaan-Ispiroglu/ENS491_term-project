@@ -1,0 +1,198 @@
+import type { Confidence, Dimension, DimId, Gap, Paper, ValueId } from './types';
+
+export function rng(seed: number) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function pick<T>(r: () => number, items: T[], weights?: number[]): T {
+  const w = weights && weights.length === items.length ? weights : items.map(() => 1);
+  const total = w.reduce((a, b) => a + b, 0);
+  let x = r() * total;
+  for (let i = 0; i < items.length; i++) {
+    x -= w[i];
+    if (x <= 0) return items[i];
+  }
+  return items[items.length - 1];
+}
+
+const SURNAMES = [
+  'Okafor', 'Lindqvist', 'Tanaka', 'Moreau', 'Haddad', 'Novak', 'Ribeiro', 'Kowalski', 'Achebe', 'Yilmaz',
+  'Fischer', 'Castellanos', 'Ivanova', 'Mehta', 'Sato', 'Brennan', 'Aydın', 'Nguyen', 'Petrov', 'Oyelaran',
+  'Silva', 'Kaur', 'Demir', 'Andersen', 'Rossi', 'Zhou', 'Mwangi', 'Laurent', 'Holm', 'Barzani',
+];
+const VENUES = ['ACL', 'EMNLP', 'NAACL', 'TACL', 'NeurIPS', 'ICLR', 'COLING', 'arXiv'];
+const FRAMES = [
+  (a: string, b: string) => `${a} for ${b}: an empirical study`,
+  (a: string, b: string) => `Revisiting ${a.toLowerCase()} in ${b.toLowerCase()}`,
+  (a: string, b: string) => `How reliable is ${a.toLowerCase()} for ${b.toLowerCase()}?`,
+  (a: string, b: string) => `${a} under distribution shift in ${b.toLowerCase()}`,
+  (a: string, b: string) => `A benchmark for ${a.toLowerCase()} in ${b.toLowerCase()}`,
+  (a: string, b: string) => `Scaling ${a.toLowerCase()} to ${b.toLowerCase()}`,
+];
+
+export interface PaperSpec {
+  dims: Dimension[];
+  weights?: Record<DimId, number[]>;
+  /** Facet combinations that must never occur (they become the map's holes). */
+  holes: Array<Record<DimId, ValueId>>;
+  n: number;
+  years: [number, number];
+  seed: number;
+}
+
+function matches(facets: Record<DimId, ValueId>, pattern: Record<DimId, ValueId>) {
+  return Object.entries(pattern).every(([d, v]) => facets[d] === v);
+}
+
+export function generatePapers(spec: PaperSpec): Paper[] {
+  const r = rng(spec.seed);
+  const [y0, y1] = spec.years;
+  const years = Array.from({ length: y1 - y0 + 1 }, (_, i) => y0 + i);
+  // Literature grows roughly exponentially: later years carry more papers.
+  const yearWeights = years.map((_, i) => Math.pow(1.45, i));
+  const papers: Paper[] = [];
+  let guard = 0;
+  while (papers.length < spec.n && guard < spec.n * 50) {
+    guard++;
+    const facets: Record<DimId, ValueId> = {};
+    for (const d of spec.dims) {
+      if (d.values.length === 0) continue;
+      facets[d.id] = pick(r, d.values, spec.weights?.[d.id]).id;
+    }
+    if (spec.holes.some((h) => matches(facets, h))) continue;
+    const [a, b] = spec.dims;
+    const aLabel = a?.values.find((v) => v.id === facets[a.id])?.label ?? 'Method';
+    const bLabel = b?.values.find((v) => v.id === facets[b.id])?.label ?? 'task';
+    const year = pick(r, years, yearWeights);
+    const first = pick(r, SURNAMES);
+    const nAuthors = 1 + Math.floor(r() * 6);
+    papers.push({
+      id: `p${spec.seed % 997}-${papers.length}`,
+      title: pick(r, FRAMES)(aLabel, bLabel),
+      authors: nAuthors > 2 ? `${first} et al.` : nAuthors === 2 ? `${first} and ${pick(r, SURNAMES)}` : first,
+      year,
+      venue: pick(r, VENUES, [3, 3, 2, 1, 2, 2, 1, 4]),
+      citations: Math.floor(Math.pow(r(), 2.2) * 40 * (y1 - year + 1)),
+      openAccess: r() > 0.32,
+      facets,
+    });
+  }
+  return papers;
+}
+
+export const cellKey = (x: ValueId, y: ValueId) => `${x}|${y}`;
+
+export function countCells(papers: Paper[], xDim: DimId, yDim: DimId) {
+  const counts = new Map<string, number>();
+  for (const p of papers) {
+    const x = p.facets[xDim];
+    const y = p.facets[yDim];
+    if (!x || !y) continue;
+    const k = cellKey(x, y);
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/** P(open | no closing paper found) — the formula from the design doc. */
+export function pOpen(c: Confidence) {
+  const d = c.coverage * c.extraction;
+  return (1 - c.prior) / (1 - c.prior + c.prior * (1 - d));
+}
+
+export function gapProbability(g: Gap): number | null {
+  if (g.pOpenOverride !== undefined) return g.pOpenOverride;
+  if (!g.confidence) return null;
+  return pOpen(g.confidence);
+}
+
+/**
+ * Empty-cell detector used for projects without hand-written gaps: a zero
+ * cell scores by how busy its row and column are (the doc's heuristic
+ * fallback for the tensor-factorization model).
+ */
+export function detectEmptyCells(
+  papers: Paper[],
+  dims: Dimension[],
+  implausible: Array<Record<DimId, ValueId>>,
+  seed: number,
+): Gap[] {
+  const [xd, yd] = dims;
+  if (!xd || !yd) return [];
+  const counts = countCells(papers, xd.id, yd.id);
+  const rowSum = new Map<string, number>();
+  const colSum = new Map<string, number>();
+  for (const x of xd.values) for (const y of yd.values) {
+    const c = counts.get(cellKey(x.id, y.id)) ?? 0;
+    colSum.set(x.id, (colSum.get(x.id) ?? 0) + c);
+    rowSum.set(y.id, (rowSum.get(y.id) ?? 0) + c);
+  }
+  const maxNeighbour = Math.max(1, ...[...colSum.values()], ...[...rowSum.values()]);
+  const r = rng(seed + 7);
+  const gaps: Gap[] = [];
+  for (const x of xd.values) for (const y of yd.values) {
+    if ((counts.get(cellKey(x.id, y.id)) ?? 0) > 0) continue;
+    if (implausible.some((h) => h[xd.id] === x.id && h[yd.id] === y.id)) continue;
+    const density = ((colSum.get(x.id) ?? 0) + (rowSum.get(y.id) ?? 0)) / (2 * maxNeighbour);
+    const coverage = 0.74 + r() * 0.18;
+    const extraction = 0.82 + r() * 0.12;
+    gaps.push({
+      id: `g${seed % 997}-${gaps.length + 1}`,
+      kind: 'empty-cell',
+      title: `${x.label} × ${y.label}`,
+      claim: `No paper in the map combines ${x.label.toLowerCase()} with ${y.label.toLowerCase()}.`,
+      cell: { [xd.id]: x.id, [yd.id]: y.id },
+      verdict: 'unverified',
+      confidence: { prior: 0.5, coverage, extraction, papersChecked: 12 + Math.floor(r() * 20) },
+      detectorScore: density,
+      feasibility: 0.5 + r() * 0.4,
+      grounds: [
+        `${colSum.get(x.id) ?? 0} papers use ${x.label.toLowerCase()} elsewhere in the map.`,
+        `${rowSum.get(y.id) ?? 0} papers cover ${y.label.toLowerCase()} with other ${xd.name.toLowerCase()} values.`,
+        `0 papers combine the two.`,
+      ],
+      warrant: `Both neighbouring areas are active, so the empty combination is unlikely to be an accident of interest.`,
+      quotes: [],
+      question: `What does ${x.label.toLowerCase()} find when applied to ${y.label.toLowerCase()}, and what has to change for it to work there?`,
+      study: {
+        data: `An existing ${y.label.toLowerCase()} benchmark from the dense neighbouring cells`,
+        method: `Apply ${x.label.toLowerCase()} as published, then adapt it`,
+        baseline: `The strongest approach already used for ${y.label.toLowerCase()}`,
+        metric: `The metric the ${y.label.toLowerCase()} papers already report`,
+      },
+      detectedOn: '2026-10-25',
+    });
+  }
+  // The Tribunal checks the top six: the strongest half survive as open.
+  gaps.sort((a, b) => b.detectorScore - a.detectorScore);
+  gaps.forEach((g, i) => {
+    if (i >= 6) {
+      g.verdict = 'unverified';
+      g.confidence = undefined;
+    } else {
+      g.verdict = i < 3 ? 'open' : 'partial';
+    }
+  });
+  return gaps;
+}
+
+export function slug(text: string) {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 24) || 'value';
+}
+
+/** Ranking used everywhere gaps are listed: strength × P(open) × feasibility. */
+export function rankGap(g: Gap) {
+  const p = gapProbability(g) ?? 0.2;
+  return g.detectorScore * p * (0.5 + g.feasibility / 2);
+}

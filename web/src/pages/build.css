@@ -1,0 +1,224 @@
+.build {
+  container-type: inline-size;
+  max-width: 1320px;
+  margin: 0 auto;
+  display: grid;
+  gap: 24px;
+}
+
+.build-head {
+  display: grid;
+  gap: 6px;
+}
+
+.build-title {
+  font-size: clamp(32px, 4vw, 52px);
+}
+
+.stages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.stage-step {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
+.stage-bar {
+  position: relative;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--rule);
+  overflow: hidden;
+}
+
+.stage-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--ink);
+  transform-origin: left;
+}
+
+.stage-step.is-now .stage-fill {
+  background: var(--mark);
+}
+
+.stage-name {
+  font-variation-settings: 'wdth' 80;
+  font-weight: 650;
+  font-size: 15px;
+  color: var(--ink-3);
+}
+
+.stage-step.is-done .stage-name,
+.stage-step.is-now .stage-name {
+  color: var(--ink);
+}
+
+.stage-doing {
+  font-size: 12.5px;
+  color: var(--ink-2);
+  line-height: 1.35;
+}
+
+.build-grid {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.build-left {
+  display: grid;
+  gap: 22px;
+}
+
+.counters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  margin: 0;
+  background: var(--rule);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-3);
+  overflow: hidden;
+}
+
+.counters div {
+  background: var(--sheet);
+  padding: 14px 16px;
+}
+
+.counters dt {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.counters dd {
+  margin: 4px 0 0;
+  font-size: 26px;
+  font-variation-settings: 'wdth' 80;
+}
+
+.counter-mag {
+  color: var(--mark);
+}
+
+.years-chart {
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.years-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 110px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.year-col {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+  position: relative;
+}
+
+.year-bar {
+  width: 100%;
+  background: var(--d4);
+  border-radius: 2px 2px 0 0;
+  transition: height 0.2s linear;
+  margin-bottom: 16px;
+}
+
+.year-label {
+  position: absolute;
+  bottom: -2px;
+  font-size: 9.5px;
+  color: var(--ink-3);
+}
+
+.log {
+  display: grid;
+  gap: 8px;
+}
+
+.log ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  min-height: 160px;
+}
+
+.log li {
+  font-size: 11.5px;
+  color: var(--ink-2);
+  line-height: 1.45;
+  padding-left: 12px;
+  border-left: 2px solid var(--rule);
+  animation: log-in 0.4s var(--ease) both;
+}
+
+.log li:first-child {
+  color: var(--ink);
+  border-left-color: var(--mark);
+}
+
+@keyframes log-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.build-map {
+  padding: 22px;
+  display: grid;
+  gap: 18px;
+}
+
+.build-done {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+  animation: log-in 0.5s var(--ease) both;
+}
+
+.build-done p {
+  font-size: 16px;
+  color: var(--ink-2);
+}
+
+.build-done strong {
+  color: var(--mark);
+}
+
+@container (max-width: 960px) {
+  .build-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .stages {
+    grid-template-columns: repeat(5, minmax(90px, 1fr));
+    overflow-x: auto;
+  }
+}

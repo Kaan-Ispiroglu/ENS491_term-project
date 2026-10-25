@@ -1,0 +1,172 @@
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Icon } from '../components/Icon';
+import { slug } from '../data/generate';
+import { useStore } from '../data/store';
+import type { Dimension } from '../data/types';
+import { NotFound } from './NotFound';
+import './scope.css';
+
+function uid(base: string, taken: string[]) {
+  let id = slug(base);
+  let i = 2;
+  while (taken.includes(id)) id = `${slug(base)}-${i++}`;
+  return id;
+}
+
+export function Scope() {
+  const { id } = useParams();
+  const { project, updateDims, startBuild } = useStore();
+  const p = project(id);
+  const nav = useNavigate();
+  const [dims, setDims] = useState<Dimension[]>(() => (p ? structuredClone(p.dims) : []));
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (p) setDims(structuredClone(p.dims));
+    // Only reset when switching projects, not on every store update.
+  }, [p?.id]);
+
+  if (!p) return <NotFound />;
+
+  const edit = (i: number, fn: (d: Dimension) => Dimension) => setDims((ds) => ds.map((d, j) => (j === i ? fn(structuredClone(d)) : d)));
+
+  const combos = dims.reduce((n, d) => n * Math.max(1, d.values.length), 1);
+  const axisCells = (dims[0]?.values.length ?? 0) * (dims[1]?.values.length ?? 0);
+  const problems = [
+    dims.length < 2 && 'A map needs at least two dimensions.',
+    dims.some((d) => d.values.length < 2) && 'Every dimension needs at least two values.',
+    dims.some((d) => !d.name.trim()) && 'Every dimension needs a name.',
+  ].filter(Boolean) as string[];
+
+  function addValue(i: number) {
+    const text = (drafts[dims[i].id] ?? '').trim();
+    if (!text) return;
+    edit(i, (d) => {
+      d.values.push({ id: uid(text, d.values.map((v) => v.id)), label: text });
+      return d;
+    });
+    setDrafts((s) => ({ ...s, [dims[i].id]: '' }));
+  }
+
+  function build() {
+    if (!p || problems.length) return;
+    updateDims(p.id, dims);
+    startBuild(p.id);
+    nav(`/p/${p.id}/build`);
+  }
+
+  return (
+    <div className="scope">
+      <header className="scope-head">
+        <Link to="/" className="btn btn-ghost back">
+          <Icon name="back" /> Maps
+        </Link>
+        <span className="t-label">Step 1 of 3 · Confirm the dimensions</span>
+        <h1 className="t-display scope-title">{p.topic}</h1>
+        <p className="scope-lede">
+          These are the ways the research in this area differs: its methods, settings, populations. Every paper will be placed on each
+          of them, and a gap is a combination nobody has studied. Rename, remove or add values until they match how you think about the
+          field.
+        </p>
+      </header>
+
+      <div className="dims">
+        {dims.map((d, i) => (
+          <section key={d.id} className={`dim ${i < 2 ? 'dim-axis' : ''}`} aria-label={`Dimension: ${d.name || 'unnamed'}`}>
+            <div className="dim-head">
+              <span className="dim-badge t-label">{i === 0 ? 'Columns of the map' : i === 1 ? 'Rows of the map' : 'Additional dimension'}</span>
+              <button
+                className="btn btn-ghost dim-remove"
+                aria-label={`Remove dimension ${d.name}`}
+                onClick={() => setDims((ds) => ds.filter((_, j) => j !== i))}
+              >
+                <Icon name="trash" size={15} />
+              </button>
+            </div>
+            <input
+              className="dim-name t-display"
+              value={d.name}
+              aria-label="Dimension name"
+              onChange={(e) => edit(i, (x) => ({ ...x, name: e.target.value }))}
+            />
+            <ul className="values">
+              {d.values.map((v, k) => (
+                <li key={v.id} className="value">
+                  <input
+                    className="value-input"
+                    value={v.label}
+                    aria-label={`Value ${k + 1} of ${d.name}`}
+                    onChange={(e) =>
+                      edit(i, (x) => {
+                        x.values[k].label = e.target.value;
+                        return x;
+                      })
+                    }
+                  />
+                  <button
+                    className="value-remove"
+                    aria-label={`Remove ${v.label}`}
+                    onClick={() =>
+                      edit(i, (x) => {
+                        x.values.splice(k, 1);
+                        return x;
+                      })
+                    }
+                  >
+                    <Icon name="x" size={13} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <form
+              className="value-add"
+              onSubmit={(e) => {
+                e.preventDefault();
+                addValue(i);
+              }}
+            >
+              <input
+                className="input"
+                placeholder="Add a value"
+                value={drafts[d.id] ?? ''}
+                onChange={(e) => setDrafts((s) => ({ ...s, [d.id]: e.target.value }))}
+                aria-label={`Add a value to ${d.name}`}
+              />
+              <button className="btn" type="submit" aria-label="Add value">
+                <Icon name="plus" />
+              </button>
+            </form>
+          </section>
+        ))}
+        <button
+          className="dim dim-new"
+          onClick={() =>
+            setDims((ds) => [...ds, { id: uid('dimension', ds.map((d) => d.id)), name: 'New dimension', values: [] }])
+          }
+        >
+          <Icon name="plus" size={20} />
+          <span>Add a dimension</span>
+        </button>
+      </div>
+
+      <footer className="scope-bar">
+        <div className="scope-bar-info">
+          <span>{dims.length} dimensions</span>
+          <span>{axisCells} cells on the map</span>
+          <span>{combos.toLocaleString()} combinations in total</span>
+        </div>
+        {problems.length > 0 ? (
+          <p className="scope-problem" role="status">
+            {problems[0]}
+          </p>
+        ) : (
+          <p className="scope-ok">The first two dimensions become the map’s columns and rows. You can switch axes later.</p>
+        )}
+        <button className="btn btn-mark btn-lg" onClick={build} disabled={problems.length > 0}>
+          Build the map <Icon name="forward" />
+        </button>
+      </footer>
+    </div>
+  );
+}

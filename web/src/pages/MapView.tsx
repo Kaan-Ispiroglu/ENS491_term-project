@@ -1,0 +1,329 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { DepthLegend, FieldMap, cellRef } from '../components/FieldMap';
+import { Icon } from '../components/Icon';
+import { KIND_LABEL, KIND_PLURAL, KindGlyph, Probability, VerdictStamp } from '../components/Marks';
+import { cellKey, countCells, gapProbability, rankGap } from '../data/generate';
+import { useStore, visibleGaps } from '../data/store';
+import type { Gap, GapKind, Project } from '../data/types';
+import { GOAL_LABEL } from './Home';
+import { NotFound } from './NotFound';
+import './map.css';
+
+const FILTERS: Array<{ id: 'all' | GapKind; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'empty-cell', label: KIND_PLURAL['empty-cell'] },
+  { id: 'contradiction', label: KIND_PLURAL.contradiction },
+  { id: 'persistent', label: KIND_PLURAL.persistent },
+  { id: 'bridge', label: KIND_PLURAL.bridge },
+];
+
+export function MapView() {
+  const { id } = useParams();
+  const { project } = useStore();
+  const p = project(id);
+  if (!p) return <NotFound />;
+  if (p.status === 'scoping') return <Navigate to={`/p/${p.id}/scope`} replace />;
+  if (p.status === 'building') return <Navigate to={`/p/${p.id}/build`} replace />;
+  return <Workspace p={p} key={p.id} />;
+}
+
+function Workspace({ p }: { p: Project }) {
+  const { flags, mapCommand } = useStore();
+  const nav = useNavigate();
+  const [xId, setX] = useState(p.dims[0].id);
+  const [yId, setY] = useState(p.dims[1].id);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [hoverGap, setHoverGap] = useState<string | null>(null);
+  const [filter, setFilter] = useState<'all' | GapKind>('all');
+  const [showClosed, setShowClosed] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(p.sinceLastVisit.length > 0);
+  const lastSeq = useRef(mapCommand?.seq ?? 0);
+
+  // Instructions from the research assistant ("compare by language", "show only conflicts").
+  useEffect(() => {
+    if (!mapCommand || mapCommand.seq === lastSeq.current) return;
+    lastSeq.current = mapCommand.seq;
+    const { cmd } = mapCommand;
+    if (cmd.type === 'filter') setFilter(cmd.kind);
+    if (cmd.type === 'axes') {
+      const nextX = cmd.x ?? (cmd.y === xId ? yId : xId);
+      const nextY = cmd.y ?? yId;
+      if (nextX !== nextY) {
+        setX(nextX);
+        setY(nextY);
+        setSelected(null);
+      }
+    }
+  }, [mapCommand, xId, yId]);
+
+  const xDim = p.dims.find((d) => d.id === xId) ?? p.dims[0];
+  const yDim = p.dims.find((d) => d.id === yId) ?? p.dims[1];
+  const counts = useMemo(() => countCells(p.papers, xDim.id, yDim.id), [p, xDim, yDim]);
+  const max = Math.max(1, ...counts.values());
+
+  const gaps = visibleGaps(p, flags, { includeClosed: showClosed, includeDismissed: showClosed });
+  const gapsByCell = useMemo(() => {
+    const m = new Map<string, Gap>();
+    for (const g of p.gaps) {
+      if (!g.cell || Object.keys(g.cell).length !== 2) continue;
+      const x = g.cell[xDim.id];
+      const y = g.cell[yDim.id];
+      if (x && y && (showClosed || (g.verdict !== 'closed' && !flags.dismissed[g.id]))) m.set(cellKey(x, y), g);
+    }
+    return m;
+  }, [p, xDim, yDim, showClosed, flags.dismissed]);
+  const implausible = useMemo(
+    () => new Set(p.implausible.filter((h) => h[xDim.id] && h[yDim.id]).map((h) => cellKey(h[xDim.id], h[yDim.id]))),
+    [p, xDim, yDim],
+  );
+
+  const list = gaps.filter((g) => filter === 'all' || g.kind === filter).sort((a, b) => rankGap(b) - rankGap(a));
+  const refOf = (g: Gap) => {
+    if (!g.cell) return null;
+    const c = xDim.values.findIndex((v) => v.id === g.cell?.[xDim.id]);
+    const r = yDim.values.findIndex((v) => v.id === g.cell?.[yDim.id]);
+    return c >= 0 && r >= 0 ? cellRef(c, r) : null;
+  };
+  const keyOf = (g: Gap) => (g.cell?.[xDim.id] && g.cell?.[yDim.id] ? cellKey(g.cell[xDim.id], g.cell[yDim.id]) : null);
+
+  function onCell(key: string) {
+    const gap = gapsByCell.get(key);
+    if (gap) nav(`/p/${p.id}/gaps/${gap.id}`);
+    else setSelected((s) => (s === key ? null : key));
+  }
+
+  const open = visibleGaps(p, flags).filter((g) => g.verdict === 'open').length;
+  const shownGaps = [...gapsByCell.values()].length;
+
+  return (
+    <div className="mapview">
+      <header className="mv-head">
+        <div className="mv-kicker">
+          <span className="t-label">{GOAL_LABEL[p.goal]}</span>
+          {p.demo && (
+            <span className="demo-pill" title="Papers and quotes are synthetic until the backend is connected">
+              Demo data
+            </span>
+          )}
+        </div>
+        <h1 className="t-display mv-title">{p.topic}</h1>
+        <p className="mv-abstract t-read">
+          <b>{p.papers.length} papers</b> published between {p.window[0]} and {p.window[1]}, each read and placed on {p.dims.length}{' '}
+          dimensions. The searches found an estimated <b>{Math.round(p.coverage * 100)}%</b> of the relevant literature.{' '}
+          <b className="mv-open">{open} gaps</b> remain open after checking for prior work.
+        </p>
+        <div className="mv-head-actions">
+          <Link to={`/p/${p.id}/scope`} className="btn">
+            Edit dimensions
+          </Link>
+        </div>
+      </header>
+
+      {noteOpen && p.sinceLastVisit.length > 0 && (
+        <aside className="mv-note" aria-label="Changes since your last visit">
+          <div>
+            <span className="t-label">Since your last visit</span>
+            <ul>
+              {p.sinceLastVisit.map((s) => (
+                <li key={s}>{s}</li>
+              ))}
+            </ul>
+          </div>
+          <button className="btn btn-ghost" onClick={() => setNoteOpen(false)} aria-label="Dismiss">
+            <Icon name="x" />
+          </button>
+        </aside>
+      )}
+
+      <div className="mv-grid">
+        <section className="mv-figure" aria-label="Field map">
+          <div className="mv-controls">
+            <span className="mv-controls-text">Compare</span>
+            <select className="input" value={yDim.id} onChange={(e) => setY(e.target.value)} aria-label="Rows">
+              {p.dims.map((d) => (
+                <option key={d.id} value={d.id} disabled={d.id === xDim.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+            <span className="mv-controls-text">against</span>
+            <select className="input" value={xDim.id} onChange={(e) => setX(e.target.value)} aria-label="Columns">
+              {p.dims.map((d) => (
+                <option key={d.id} value={d.id} disabled={d.id === yDim.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+            <button
+              className="btn btn-ghost mv-swap"
+              aria-label="Swap rows and columns"
+              title="Swap rows and columns"
+              onClick={() => {
+                setX(yDim.id);
+                setY(xDim.id);
+                setSelected(null);
+              }}
+            >
+              <Icon name="swap" />
+            </button>
+          </div>
+
+          <div className="mv-plate">
+            <FieldMap
+              key={`${xDim.id}-${yDim.id}`}
+              xDim={xDim}
+              yDim={yDim}
+              counts={counts}
+              gapsByCell={gapsByCell}
+              pOf={gapProbability}
+              implausible={implausible}
+              selected={hoverGap ?? selected}
+              onSelect={onCell}
+              label={`${p.topic}: ${yDim.name} against ${xDim.name}`}
+            />
+          </div>
+          <p className="t-caption mv-caption">
+            <b>Figure 1.</b> {yDim.name} against {xDim.name.toLowerCase()} across {p.papers.length} papers ({p.window[0]}–{p.window[1]}).
+            Darker cells hold more papers; the number is the paper count. {shownGaps > 0 ? `${shownGaps} red cells mark gaps, each with how likely it is still open.` : 'No gaps fall on these two dimensions.'} Select a cell to see its papers.
+          </p>
+          <DepthLegend max={max} />
+          <label className="toggle">
+            <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
+            <span className="toggle-track" aria-hidden />
+            Also show gaps that were addressed or dismissed
+          </label>
+        </section>
+
+        <aside className="mv-side">
+          {selected && !gapsByCell.get(selected) ? (
+            <CellInspector
+              p={p}
+              cellKeyStr={selected}
+              xId={xDim.id}
+              yId={yDim.id}
+              onClose={() => setSelected(null)}
+              refLabel={(() => {
+                const [xv, yv] = selected.split('|');
+                return cellRef(xDim.values.findIndex((v) => v.id === xv), yDim.values.findIndex((v) => v.id === yv));
+              })()}
+            />
+          ) : (
+            <section className="gaplist" aria-labelledby="gaps-h">
+              <div className="gaplist-head">
+                <h2 id="gaps-h" className="t-display gaplist-title">
+                  Gaps, ranked
+                </h2>
+                <p className="gaplist-sort">By strength of the signal, how likely each is still open, and how feasible it is to study.</p>
+              </div>
+              <div className="filters" role="tablist" aria-label="Type of gap">
+                {FILTERS.map((f) => (
+                  <button key={f.id} role="tab" aria-selected={filter === f.id} className="filter" onClick={() => setFilter(f.id)}>
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              {list.length === 0 ? (
+                <p className="gaplist-empty">No gaps of this type. Choose another type, or also show addressed and dismissed gaps.</p>
+              ) : (
+                <ol className="gaps">
+                  {list.map((g) => {
+                    const ref = refOf(g);
+                    const dismissed = flags.dismissed[g.id];
+                    return (
+                      <li key={g.id}>
+                        <Link
+                          to={`/p/${p.id}/gaps/${g.id}`}
+                          className={`gaprow ${dismissed ? 'is-dismissed' : ''}`}
+                          onMouseEnter={() => setHoverGap(keyOf(g))}
+                          onMouseLeave={() => setHoverGap(null)}
+                          onFocus={() => setHoverGap(keyOf(g))}
+                          onBlur={() => setHoverGap(null)}
+                        >
+                          <KindGlyph kind={g.kind} />
+                          <span className="gaprow-main">
+                            <span className="gaprow-title t-read">{g.title}</span>
+                            <span className="gaprow-meta">
+                              {KIND_LABEL[g.kind]}
+                              {ref && <span className="gaprow-ref">cell {ref}</span>}
+                              {flags.watched[g.id] && <span>· watching</span>}
+                              {dismissed && <span>· dismissed</span>}
+                            </span>
+                          </span>
+                          <span className="gaprow-right">
+                            <VerdictStamp verdict={g.verdict} size="sm" />
+                            <Probability value={gapProbability(g)} compact />
+                          </span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </section>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function CellInspector({
+  p,
+  cellKeyStr,
+  xId,
+  yId,
+  onClose,
+  refLabel,
+}: {
+  p: Project;
+  cellKeyStr: string;
+  xId: string;
+  yId: string;
+  onClose: () => void;
+  refLabel: string;
+}) {
+  const [xv, yv] = cellKeyStr.split('|');
+  const xDim = p.dims.find((d) => d.id === xId)!;
+  const yDim = p.dims.find((d) => d.id === yId)!;
+  const papers = p.papers.filter((x) => x.facets[xId] === xv && x.facets[yId] === yv).sort((a, b) => b.citations - a.citations);
+  const xl = xDim.values.find((v) => v.id === xv)?.label;
+  const yl = yDim.values.find((v) => v.id === yv)?.label;
+  const firstYear = papers.length ? Math.min(...papers.map((x) => x.year)) : null;
+
+  return (
+    <section className="inspector" aria-labelledby="cell-h">
+      <div className="inspector-head">
+        <button className="btn btn-ghost" onClick={onClose}>
+          <Icon name="back" /> All gaps
+        </button>
+        <span className="inspector-ref">Cell {refLabel}</span>
+      </div>
+      <h2 id="cell-h" className="t-display inspector-title">
+        {xl} <span className="inspector-x">and</span> {yl}
+      </h2>
+      <p className="inspector-sum t-read">
+        {papers.length === 0 ? (
+          'No papers. This combination was either judged not to make sense, or ranked too low to check as a gap.'
+        ) : (
+          <>
+            <b>{papers.length} papers</b> since {firstYear}, most cited first.
+          </>
+        )}
+      </p>
+      <ol className="papers">
+        {papers.slice(0, 12).map((x) => (
+          <li key={x.id} className="paper">
+            <span className="paper-ref t-read">
+              {x.authors} ({x.year}). <i>{x.title}</i>. {x.venue}.
+            </span>
+            <span className="paper-meta">
+              Cited {x.citations} times{x.openAccess ? ' · open access' : ''}
+            </span>
+          </li>
+        ))}
+      </ol>
+      {papers.length > 12 && <p className="inspector-more">and {papers.length - 12} more</p>}
+    </section>
+  );
+}

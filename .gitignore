@@ -13,3 +13,7 @@ gap_report.json
 knowledge_base/
 .idea/
 .vscode/
+
+# web app
+node_modules/
+web/dist/

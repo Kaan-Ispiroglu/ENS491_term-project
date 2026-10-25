@@ -1,0 +1,105 @@
+/*
+  ResearchLens visual language: a journal page.
+  Maps are printed figures in grayscale ink; gaps are marked in an editor's
+  red pen, the way a reviewer marks what a manuscript is missing.
+*/
+:root {
+  --desk: #efeeea;
+  --paper: #fbfbf9;
+  --sheet: #ffffff;
+  --sheet-2: #f5f4f0;
+  --ink: #1c1d24;
+  --ink-2: #484955;
+  --ink-3: #7a7b85;
+  --rule: #d8d6cf;
+  --rule-2: #e8e6e0;
+
+  /* Figure ink: paper count per cell, low to high. */
+  --d0: #f1f0ec;
+  --d1: #e0dfd9;
+  --d2: #c5c4bd;
+  --d3: #a2a19b;
+  --d4: #7b7b7f;
+  --d5: #52535c;
+  --d6: #2c2d37;
+  --on-deep: #fbfbf9;
+
+  /* The editor's pen. */
+  --mark: #b1271e;
+  --mark-ink: #8e1d16;
+  --mark-tint: rgba(177, 39, 30, 0.07);
+  --mark-hatch: rgba(177, 39, 30, 0.16);
+  --mark-line: rgba(177, 39, 30, 0.55);
+
+  --shadow: 0 1px 2px rgba(28, 29, 36, 0.05);
+  --shadow-lift: 0 1px 2px rgba(28, 29, 36, 0.06), 0 12px 28px -16px rgba(28, 29, 36, 0.25);
+
+  --f-ui: 'Source Sans 3', system-ui, sans-serif;
+  --f-read: 'Source Serif 4', Georgia, serif;
+  --f-data: 'Source Sans 3', system-ui, sans-serif;
+
+  --r-1: 2px;
+  --r-2: 3px;
+  --r-3: 4px;
+
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --desk: #121318;
+    --paper: #17181e;
+    --sheet: #1d1e25;
+    --sheet-2: #23242c;
+    --ink: #e9e7e1;
+    --ink-2: #b4b3ae;
+    --ink-3: #85858a;
+    --rule: #34353e;
+    --rule-2: #2a2b33;
+    --d0: #22232a;
+    --d1: #2e2f37;
+    --d2: #43444c;
+    --d3: #5f6067;
+    --d4: #84858a;
+    --d5: #b1b1b1;
+    --d6: #dddcd6;
+    --on-deep: #17181e;
+    --mark: #ec6a5e;
+    --mark-ink: #f4897e;
+    --mark-tint: rgba(236, 106, 94, 0.09);
+    --mark-hatch: rgba(236, 106, 94, 0.2);
+    --mark-line: rgba(236, 106, 94, 0.6);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-lift: 0 1px 2px rgba(0, 0, 0, 0.4), 0 14px 30px -16px rgba(0, 0, 0, 0.8);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme='dark'] {
+  --desk: #121318;
+  --paper: #17181e;
+  --sheet: #1d1e25;
+  --sheet-2: #23242c;
+  --ink: #e9e7e1;
+  --ink-2: #b4b3ae;
+  --ink-3: #85858a;
+  --rule: #34353e;
+  --rule-2: #2a2b33;
+  --d0: #22232a;
+  --d1: #2e2f37;
+  --d2: #43444c;
+  --d3: #5f6067;
+  --d4: #84858a;
+  --d5: #b1b1b1;
+  --d6: #dddcd6;
+  --on-deep: #17181e;
+  --mark: #ec6a5e;
+  --mark-ink: #f4897e;
+  --mark-tint: rgba(236, 106, 94, 0.09);
+  --mark-hatch: rgba(236, 106, 94, 0.2);
+  --mark-line: rgba(236, 106, 94, 0.6);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-lift: 0 1px 2px rgba(0, 0, 0, 0.4), 0 14px 30px -16px rgba(0, 0, 0, 0.8);
+  color-scheme: dark;
+}
