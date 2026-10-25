@@ -91,6 +91,7 @@ class OpenAlex:
     def __init__(self, api_key: str | None = None, use_cache: bool = True, concurrency: int = 5):
         self.api_key = get_settings().openalex_api_key if api_key is None else api_key
         self.key_refused = False
+        self._refused_at = 0.0
         self.use_cache = use_cache
         self._sem = asyncio.Semaphore(concurrency)
         # Semantic search is rate-limited to about one request at a time.
@@ -144,6 +145,8 @@ class OpenAlex:
         delay = 1.0
         for attempt in range(8):
             send = dict(params)
+            if self.key_refused and time.monotonic() - self._refused_at > 300:
+                self.key_refused = False  # keys get activated later; try it again
             if self.api_key and not self.key_refused:
                 send["api_key"] = self.api_key
             async with self._sem, httpx.AsyncClient(timeout=40) as client:
@@ -164,6 +167,7 @@ class OpenAlex:
             if r.status_code in (401, 403) and "api_key" in send:
                 log.warning("openalex refused the API key (not activated?); continuing without it")
                 self.key_refused = True
+                self._refused_at = time.monotonic()
                 continue
             if r.status_code == 429 and self.remaining_usd is not None and self.remaining_usd <= 0:
                 raise OpenAlexError("OpenAlex daily budget used up")

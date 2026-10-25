@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -104,7 +105,7 @@ def test_unavailable_provider_cools_down_for_an_hour():
 
     assert dead.calls == 1  # never tried again while cooling down
     assert alive.calls == 2
-    assert router._ordered()[0] is alive
+    assert run(router._acquire(time.monotonic() + 1)) is alive
     assert router.status()["dead"]["coolingDown"] > 3000
 
 
@@ -121,3 +122,26 @@ def test_parse_json_tolerates_fences_and_prose():
     assert parse_json(json.dumps({"a": [1, 2]})) == {"a": [1, 2]}
     with pytest.raises(json.JSONDecodeError):
         parse_json("no object here")
+
+
+def test_rate_limited_call_waits_for_the_provider_instead_of_failing():
+    slow = Scripted("slow", [RateLimited("slow 429", retry_after=0.3), '{"ok": true}'])
+    router = LLMRouter([slow], max_wait=5)
+
+    start = time.monotonic()
+    assert run(router.json(task="t.wait", system="s", prompt="p", schema=SCHEMA)) == {"ok": True}
+    assert time.monotonic() - start >= 0.3
+    assert slow.calls == 2
+
+
+def test_requests_to_one_model_are_spaced():
+    paced = Scripted("paced", ['{"ok": true}'] * 3)
+    paced.min_interval = 0.2
+    router = LLMRouter([paced], use_cache=False, max_wait=5)
+
+    async def three():
+        return await asyncio.gather(*(router.json(task="t.pace", system="s", prompt=f"p{i}", schema=SCHEMA) for i in range(3)))
+
+    start = time.monotonic()
+    run(three())
+    assert time.monotonic() - start >= 0.4  # three requests need two gaps

@@ -70,6 +70,8 @@ class OpenAICompatible:
     # Whether the endpoint accepts response_format json_schema; falls back to json_object.
     json_schema: bool = True
     concurrency: int = 4
+    # Seconds between requests to this model (free tiers allow a few per minute).
+    min_interval: float = 0.0
     _sem: asyncio.Semaphore = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -96,6 +98,8 @@ class OpenAICompatible:
             )
         if r.status_code == 429:
             raise RateLimited(f"{self.name} 429", _retry_after(r))
+        if r.status_code in (502, 503):
+            raise RateLimited(f"{self.name} overloaded", 20)
         if r.status_code == 400 and schema is not None and self.json_schema:
             # Some models reject json_schema; retry once with plain JSON mode.
             self.json_schema = False
@@ -117,6 +121,7 @@ class Gemini:
     model: str
     name: str = "gemini"
     concurrency: int = 4
+    min_interval: float = 0.0
     _sem: asyncio.Semaphore = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -136,7 +141,9 @@ class Gemini:
         async with self._sem, httpx.AsyncClient(timeout=120) as client:
             r = await client.post(url, params={"key": self.api_key}, json=body)
         if r.status_code == 429:
-            raise RateLimited("gemini 429", _retry_after(r, 60))
+            raise RateLimited(f"{self.name} 429", _gemini_retry(r))
+        if r.status_code == 503:
+            raise RateLimited(f"{self.name} overloaded", 20)
         if r.status_code in _DEAD:
             raise Unavailable(f"{self.name} HTTP {r.status_code}: {r.text[:200]}")
         if r.status_code >= 400:
@@ -146,6 +153,12 @@ class Gemini:
             return "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"])
         except (KeyError, IndexError) as e:
             raise LLMError(f"gemini malformed response: {str(data)[:300]}") from e
+
+
+def _gemini_retry(r: httpx.Response) -> float:
+    """Gemini puts the wait in the body: details[].retryDelay = "17s"."""
+    m = re.search(r'"retryDelay":\s*"(\d+(?:\.\d+)?)s"', r.text)
+    return float(m.group(1)) + 1 if m else 60.0
 
 
 def _retry_after(r: httpx.Response, default: float = 30.0) -> float:
@@ -159,6 +172,19 @@ def _models(var: str, default: str) -> list[str]:
     return [m.strip() for m in (os.environ.get(var) or default).split(",") if m.strip()]
 
 
+# Free-tier requests per minute per model (2026-10). Groq's binding limit is tokens per
+# minute (~8k), which a batched prompt of 3-4k tokens turns into a few requests a minute.
+_DEFAULT_RPM = {"groq": 3, "gemini:gemini-2.5-flash": 9, "gemini:gemini-3-flash-preview": 9,
+                "gemini:gemini-3.1-flash-lite": 14, "gemini": 9, "cerebras": 20, "mistral": 2}
+
+
+def _interval(provider: str, model: str) -> float:
+    """Seconds between requests; override with e.g. GROQ_RPM=6 (0 = no pacing)."""
+    env = os.environ.get(f"{provider.upper()}_RPM")
+    rpm = float(env) if env else _DEFAULT_RPM.get(f"{provider}:{model}", _DEFAULT_RPM.get(provider, 0))
+    return 60.0 / rpm if rpm > 0 else 0.0
+
+
 def providers_from_env() -> list[Provider]:
     """Enabled providers in fallback order, one entry per (provider, model).
 
@@ -169,16 +195,19 @@ def providers_from_env() -> list[Provider]:
     out: list[Provider] = []
     if env("GROQ_API_KEY"):
         for m in _models("GROQ_MODELS", "openai/gpt-oss-120b,openai/gpt-oss-20b"):
-            out.append(OpenAICompatible(f"groq:{m}", "https://api.groq.com/openai/v1", env("GROQ_API_KEY", ""), m))
+            out.append(OpenAICompatible(f"groq:{m}", "https://api.groq.com/openai/v1", env("GROQ_API_KEY", ""), m,
+                                        min_interval=_interval("groq", m)))
     if env("GEMINI_API_KEY"):
         for m in _models("GEMINI_MODELS", "gemini-2.5-flash,gemini-3-flash-preview,gemini-3.1-flash-lite"):
-            out.append(Gemini(env("GEMINI_API_KEY", ""), m, name=f"gemini:{m}"))
+            out.append(Gemini(env("GEMINI_API_KEY", ""), m, name=f"gemini:{m}", min_interval=_interval("gemini", m)))
     if env("CEREBRAS_API_KEY"):
         for m in _models("CEREBRAS_MODELS", "gpt-oss-120b"):
-            out.append(OpenAICompatible(f"cerebras:{m}", "https://api.cerebras.ai/v1", env("CEREBRAS_API_KEY", ""), m))
+            out.append(OpenAICompatible(f"cerebras:{m}", "https://api.cerebras.ai/v1", env("CEREBRAS_API_KEY", ""), m,
+                                        min_interval=_interval("cerebras", m)))
     if env("MISTRAL_API_KEY"):
         for m in _models("MISTRAL_MODELS", "mistral-small-latest"):
-            out.append(OpenAICompatible(f"mistral:{m}", "https://api.mistral.ai/v1", env("MISTRAL_API_KEY", ""), m, concurrency=1))
+            out.append(OpenAICompatible(f"mistral:{m}", "https://api.mistral.ai/v1", env("MISTRAL_API_KEY", ""), m, concurrency=1,
+                                        min_interval=_interval("mistral", m)))
     # These two are used only when a model is named explicitly: NVIDIA's catalogue
     # changes often, and OpenRouter bills per token.
     if env("NVIDIA_API_KEY") and env("NVIDIA_MODELS"):
@@ -220,10 +249,20 @@ def parse_json(text: str) -> Any:
 
 
 class LLMRouter:
-    def __init__(self, providers: list[Provider] | None = None, use_cache: bool = True):
+    """Routes calls across providers, pacing each model under its rate limit.
+
+    A call waits for capacity instead of failing: when every provider is rate-limited
+    it sleeps until the earliest one frees up, for at most `max_wait` seconds per call.
+    Free tiers allow only a few requests a minute per model, so builds are paced by
+    this rather than by the pipeline.
+    """
+
+    def __init__(self, providers: list[Provider] | None = None, use_cache: bool = True, max_wait: float | None = None):
         self.providers = providers if providers is not None else providers_from_env()
         self.use_cache = use_cache
+        self.max_wait = float(os.environ.get("LLM_MAX_WAIT", "600")) if max_wait is None else max_wait
         self._cooldown: dict[str, float] = {}
+        self._next_slot: dict[str, float] = {}
         self.calls = 0  # real (uncached) calls made, for build stats
         self.cache_hits = 0
 
@@ -244,7 +283,10 @@ class LLMRouter:
         temperature: float = 0.1,
         attempts: int = 3,
     ) -> Any:
-        """Structured call. Returns parsed JSON valid against `schema`, or raises LLMError."""
+        """Structured call. Returns parsed JSON valid against `schema`, or raises LLMError.
+
+        `attempts` bounds how many invalid answers are tolerated; rate limits only cost time.
+        """
         return await self._call(task, system, prompt, schema, temperature, attempts)
 
     async def text(self, *, task: str, system: str, prompt: str, temperature: float = 0.3, attempts: int = 3) -> str:
@@ -261,52 +303,75 @@ class LLMRouter:
         if not self.providers:
             raise LLMError("no LLM provider configured (set at least one API key in .env)")
 
+        deadline = time.monotonic() + self.max_wait
         errors: list[str] = []
-        for attempt in range(attempts):
-            for provider in self._ordered():
-                try:
-                    raw = await provider.complete(system, prompt, schema, temperature)
-                    self.calls += 1
-                    result: Any = raw
-                    if schema is not None:
-                        result = parse_json(raw)
-                        jsonschema.validate(result, schema)
-                    if self.use_cache:
-                        cache.replace_one(
-                            {"_id": key},
-                            {
-                                "_id": key,
-                                "task": task,
-                                "provider": provider.name,
-                                "model": provider.model,
-                                "response": result,
-                                "createdAt": datetime.now(timezone.utc),
-                            },
-                            upsert=True,
-                        )
-                    return result
-                except Unavailable as e:
-                    self._cooldown[provider.name] = time.monotonic() + 3600
-                    errors.append(str(e))
-                except RateLimited as e:
-                    self._cooldown[provider.name] = time.monotonic() + min(e.retry_after, 120)
-                    errors.append(str(e))
-                except (json.JSONDecodeError, jsonschema.ValidationError) as e:
-                    errors.append(f"{provider.name} invalid output: {str(e)[:200]}")
-                except (LLMError, httpx.HTTPError) as e:
-                    self._cooldown[provider.name] = time.monotonic() + 10
-                    errors.append(f"{provider.name}: {str(e)[:200]}")
-                log.warning("llm %s failed on %s: %s", task, provider.name, errors[-1])
-            # Every provider failed this round; wait for the earliest cooldown.
-            wait = min((t - time.monotonic() for t in self._cooldown.values()), default=1.0)
-            await asyncio.sleep(max(1.0, min(wait, 60.0)) if attempt < attempts - 1 else 0)
-        raise LLMError(f"{task}: all providers failed: {' | '.join(errors[-6:])}")
+        failures = 0
+        while True:
+            provider = await self._acquire(deadline)
+            if provider is None:
+                raise LLMError(f"{task}: all providers failed: {' | '.join(errors[-6:]) or 'rate limited'}")
+            try:
+                raw = await provider.complete(system, prompt, schema, temperature)
+                self.calls += 1
+                result: Any = raw
+                if schema is not None:
+                    result = parse_json(raw)
+                    jsonschema.validate(result, schema)
+                if self.use_cache:
+                    cache.replace_one(
+                        {"_id": key},
+                        {
+                            "_id": key,
+                            "task": task,
+                            "provider": provider.name,
+                            "model": provider.model,
+                            "response": result,
+                            "createdAt": datetime.now(timezone.utc),
+                        },
+                        upsert=True,
+                    )
+                return result
+            except Unavailable as e:
+                self._cool(provider, 3600)
+                errors.append(str(e))
+            except RateLimited as e:
+                self._cool(provider, min(e.retry_after, 300))
+                errors.append(str(e))
+            except (json.JSONDecodeError, jsonschema.ValidationError) as e:
+                failures += 1
+                errors.append(f"{provider.name} invalid output: {str(e)[:200]}")
+            except (LLMError, httpx.HTTPError) as e:
+                failures += 1
+                self._cool(provider, 15)
+                errors.append(f"{provider.name}: {str(e)[:200]}")
+            log.warning("llm %s failed on %s: %s", task, provider.name, errors[-1])
+            if failures >= attempts * max(1, len(self.providers)):
+                raise LLMError(f"{task}: all providers failed: {' | '.join(errors[-6:])}")
 
-    def _ordered(self) -> list[Provider]:
-        now = time.monotonic()
-        ready = [p for p in self.providers if self._cooldown.get(p.name, 0) <= now]
-        cooling = sorted((p for p in self.providers if p not in ready), key=lambda p: self._cooldown[p.name])
-        return ready + cooling[:1] if not ready else ready
+    def _cool(self, provider: Provider, seconds: float) -> None:
+        self._cooldown[provider.name] = max(self._cooldown.get(provider.name, 0), time.monotonic() + seconds)
+
+    async def _acquire(self, deadline: float) -> Provider | None:
+        """The first provider (in preference order) free to take a request, waiting if none is.
+
+        Reserving the slot happens without an await in between, so concurrent calls
+        never share one slot.
+        """
+        while True:
+            now = time.monotonic()
+            best: tuple[float, int, Provider] | None = None
+            for i, p in enumerate(self.providers):
+                at = max(self._cooldown.get(p.name, 0), self._next_slot.get(p.name, 0))
+                if best is None or (at, i) < best[:2]:
+                    best = (at, i, p)
+            assert best is not None
+            at, _, p = best
+            if at > deadline:
+                return None
+            if at <= now:
+                self._next_slot[p.name] = now + getattr(p, "min_interval", 0.0)
+                return p
+            await asyncio.sleep(min(at - now, max(0.0, deadline - now)) + 0.01)
 
 
 _router: LLMRouter | None = None

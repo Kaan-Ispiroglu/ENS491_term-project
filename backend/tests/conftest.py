@@ -4,7 +4,7 @@ import os
 for key in list(os.environ):
     if key.endswith("_API_KEY") or key in {"MONGODB_URI", "AUTH_JWKS_URL"}:
         os.environ[key] = ""
-os.environ.update({"SCHEDULER": "0", "TARGET_PAPERS": "120", "MAX_SUBQUERIES": "6", "TRIBUNAL_TOP_K": "4"})
+os.environ.update({"SCHEDULER": "0", "TARGET_PAPERS": "120", "MAX_SUBQUERIES": "6", "TRIBUNAL_TOP_K": "4", "LLM_MAX_WAIT": "3"})
 
 import mongomock  # noqa: E402
 import pytest  # noqa: E402
