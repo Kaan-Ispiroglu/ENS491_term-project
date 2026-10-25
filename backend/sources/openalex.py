@@ -14,6 +14,7 @@ import hashlib
 import json
 import logging
 import random
+import re
 import time
 from datetime import date, datetime, timezone
 from typing import Any, Literal
@@ -227,21 +228,33 @@ class OpenAlex:
             filters.append(f"to_publication_date:{until}")
         return ",".join(filters) or None
 
+    @staticmethod
+    def _text_filters(query: str | list[str]) -> list[str]:
+        """Title-and-abstract filters, one per phrase (OpenAlex ANDs filters).
+
+        Counting on titles and abstracts rather than full text keeps numbers meaningful:
+        a narrower phrase ANDed with the topic is always a subset of the topic.
+        """
+        phrases = [query] if isinstance(query, str) else query
+        out = []
+        for phrase in phrases:
+            clean = " ".join(re.sub(r'[,:|"!]', " ", phrase).split())
+            if clean:
+                out.append(f"title_and_abstract.search:{clean}")
+        return out
+
     async def count(
-        self, query: str, *, mode: SearchMode = "keyword", years: tuple[int, int] | None = None, until: str | None = None
+        self, query: str | list[str], *, years: tuple[int, int] | None = None, until: str | None = None
     ) -> int:
-        """How many works match, from the response's `meta.count` (one tiny request)."""
-        params: dict[str, Any] = {"per-page": 1, "select": "id", "filter": self._filter(years, until)}
-        params["search.semantic" if mode == "semantic" else "search"] = query
-        body = await self.get("/works", params)
+        """How many works mention every phrase in their title or abstract (one tiny request)."""
+        filters = self._text_filters(query) + [f for f in [self._filter(years, until)] if f]
+        body = await self.get("/works", {"per-page": 1, "select": "id", "filter": ",".join(filters)})
         return int((body.get("meta") or {}).get("count") or 0)
 
-    async def year_counts(self, query: str, *, years: tuple[int, int] | None = None) -> dict[str, int]:
-        """Works matching a keyword query per publication year."""
-        body = await self.get(
-            "/works",
-            {"search": query, "group_by": "publication_year", "filter": self._filter(years, None)},
-        )
+    async def year_counts(self, query: str | list[str], *, years: tuple[int, int] | None = None) -> dict[str, int]:
+        """Works mentioning every phrase in title or abstract, per publication year."""
+        filters = self._text_filters(query) + [f for f in [self._filter(years, None)] if f]
+        body = await self.get("/works", {"group_by": "publication_year", "filter": ",".join(filters)})
         return {str(g["key"]): int(g["count"]) for g in body.get("group_by") or [] if g.get("key")}
 
     async def works(self, ids: list[str]) -> list[dict[str, Any]]:

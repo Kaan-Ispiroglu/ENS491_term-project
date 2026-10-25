@@ -1,4 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { api, NETWORK_ERROR } from '../api/client';
+import { askAssistant } from '../data/assistant';
+import type { Question } from '../data/conversation';
+import { QuestionCard } from '../components/QuestionCard';
+import { QuickReplies } from '../components/QuickReplies';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { DepthLegend, FieldMap, cellRef } from '../components/FieldMap';
 import { Icon } from '../components/Icon';
@@ -8,6 +13,7 @@ import { pendingView } from '../components/Pending';
 import { useStore, visibleGaps } from '../data/store';
 import { useProject } from '../data/useProject';
 import type { Gap, GapKind, Project } from '../data/types';
+import type { Answer } from '../data/conversation';
 import { GOAL_LABEL } from './Home';
 import { NotFound } from './NotFound';
 import './map.css';
@@ -298,6 +304,48 @@ function CellInspector({
   const xl = xDim.values.find((v) => v.id === xv)?.label;
   const yl = yDim.values.find((v) => v.id === yv)?.label;
   const firstYear = papers.length ? Math.min(...papers.map((x) => x.year)) : null;
+  const { mode, splitValue } = useStore();
+  const nav = useNavigate();
+  const listRef = useRef<HTMLOListElement>(null);
+  const [split, setSplit] = useState<null | { dimId: string; valueId: string; label: string; q?: Question; error?: string; busy?: boolean }>(null);
+
+  useEffect(() => setSplit(null), [cellKeyStr]);
+
+  async function startSplit(dimId: string, valueId: string, label: string) {
+    setSplit({ dimId, valueId, label });
+    try {
+      const q = await api.suggestSplit(p.id, dimId, valueId);
+      setSplit((s) => (s && s.valueId === valueId ? { ...s, q } : s));
+    } catch (e) {
+      setSplit((s) => (s ? { ...s, error: e instanceof Error ? e.message : NETWORK_ERROR } : s));
+    }
+  }
+
+  async function confirmSplit(a: Answer) {
+    if (!split?.q) return;
+    const into = a.selected.map((id) => split.q!.options.find((o) => o.id === id)?.label ?? id);
+    if (a.other?.trim()) into.push(a.other.trim());
+    setSplit({ ...split, busy: true, error: undefined });
+    try {
+      await splitValue(p.id, split.dimId, split.valueId, into);
+      nav(`/p/${p.id}/build`);
+    } catch (e) {
+      setSplit((s) => (s ? { ...s, busy: false, error: e instanceof Error ? e.message : NETWORK_ERROR } : s));
+    }
+  }
+
+  const chips = [
+    papers.length === 0
+      ? { label: 'Why is this empty?', onClick: () => askAssistant(`Why is there no paper on ${xl} with ${yl}?`) }
+      : { label: 'What do these papers study?', onClick: () => askAssistant(`What do the papers on ${xl} with ${yl} study?`) },
+    ...(papers.length > 0 ? [{ label: 'Show these papers', onClick: () => listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) }] : []),
+    ...(mode === 'api'
+      ? [
+          { label: `Split “${xl}” into finer values`, onClick: () => startSplit(xId, xv, xl ?? xv) },
+          { label: `Split “${yl}” into finer values`, onClick: () => startSplit(yId, yv, yl ?? yv) },
+        ]
+      : []),
+  ];
 
   return (
     <section className="inspector" aria-labelledby="cell-h">
@@ -319,7 +367,28 @@ function CellInspector({
           </>
         )}
       </p>
-      <ol className="papers">
+      <QuickReplies items={chips} label="Ask about this cell" />
+      {split && (
+        <div className="split-overlay" role="dialog" aria-modal="true" aria-label={`Split ${split.label}`} onKeyDown={(e) => e.key === 'Escape' && !split.busy && setSplit(null)}>
+          <div className="split-panel">
+            {split.error ? (
+              <p className="split-note" role="alert">
+                {split.error}
+              </p>
+            ) : split.q ? (
+              <QuestionCard question={split.q} submitLabel="Split and re-check" busy={split.busy} autoFocus onSubmit={confirmSplit} />
+            ) : (
+              <p className="split-note" role="status">
+                Looking at the papers on “{split.label}” for finer values…
+              </p>
+            )}
+            <button className="btn btn-ghost" disabled={split.busy} onClick={() => setSplit(null)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+      <ol className="papers" ref={listRef}>
         {papers.slice(0, 12).map((x) => (
           <li key={x.id} className="paper">
             <span className="paper-ref t-read">

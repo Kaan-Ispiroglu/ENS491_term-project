@@ -14,6 +14,7 @@ Updated 2026-10-26 after the overnight build session (the design-session handoff
 | Web UI (`web/`) | Talks to the real API by default; `VITE_DEMO=1` keeps the demo. Build screen driven by SSE; real assistant; gap actions. `npm run build` and the demo e2e pass. |
 | Evaluation (`eval/`) | Annotation guide, sample export, κ / F1 / extraction accuracy, calibration plots, backtest harness with 3 example episodes, baselines (legacy pipeline, plain LLM, link prediction), ablations, leakage-control router. Nothing run live yet. |
 | Deployment | Docker Compose + Caddy for a VPS (`deploy/README.md`), plus Render/Railway configs and GitHub Actions CI. Not deployed; images never built (no Docker on the dev machine). |
+| Guided interaction (2026-10-25, evening) | New maps start with a scoping conversation of clickable question cards (`/new`; old form at `/new/manual`), every option backed by OpenAlex counts or sampled abstracts. The assistant offers follow-up chips, clarifying cards and one-click actions; gap reports and map cells have quick replies; a dimension value can be split into finer ones and re-checked; gap reports export as Markdown/BibTeX. Abstracts missing in OpenAlex are filled from Semantic Scholar (with key) or Crossref. All verified live in the browser. |
 | Git | Branch `redesign/gap-cartography`, committed locally, **not pushed** (by request). |
 | Legacy code | Removed (`server.py`, `analyze.py`, … are in git history at 29af7f3; the legacy baseline in `eval/baselines/legacy.py` reimplements the old pipeline). |
 

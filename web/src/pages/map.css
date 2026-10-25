@@ -378,3 +378,36 @@
     padding: 12px 10px;
   }
 }
+
+.inspector > .qr {
+  margin: 4px 0 12px;
+}
+.split-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--ink) 40%, transparent);
+}
+.split-panel {
+  display: grid;
+  gap: 10px;
+  justify-items: end;
+  width: min(520px, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+}
+.split-panel > :first-child {
+  justify-self: stretch;
+}
+.split-note {
+  padding: 18px 20px;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-3);
+  font-family: var(--f-read);
+  font-style: italic;
+  color: var(--ink-2);
+}

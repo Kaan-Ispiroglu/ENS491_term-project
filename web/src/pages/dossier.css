@@ -478,3 +478,35 @@
     width: 84px;
   }
 }
+
+.export-menu {
+  position: relative;
+}
+.export-menu summary {
+  list-style: none;
+  cursor: pointer;
+}
+.export-menu summary::-webkit-details-marker {
+  display: none;
+}
+.export-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 5;
+  display: grid;
+  min-width: 250px;
+  padding: 4px;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-2);
+  box-shadow: var(--shadow-lift);
+}
+.export-list .btn {
+  justify-content: flex-start;
+  white-space: nowrap;
+}
+
+.report-head > .qr {
+  margin-top: 12px;
+}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { matchPath, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { ASK_EVENT } from '../data/assistant';
 import { useStore, visibleGaps } from '../data/store';
 import { Assistant } from './Assistant';
 import { Icon } from './Icon';
@@ -48,6 +49,13 @@ export function Shell() {
   useEffect(() => {
     setNavOpen(false);
   }, [loc.pathname]);
+
+  // Quick replies elsewhere on the page can ask the assistant something; open it for them.
+  useEffect(() => {
+    const open = () => setAskOpen(true);
+    window.addEventListener(ASK_EVENT, open);
+    return () => window.removeEventListener(ASK_EVENT, open);
+  }, []);
 
   const closeAsk = useCallback(() => setAskOpen(false), []);
 

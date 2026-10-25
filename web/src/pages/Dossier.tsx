@@ -2,39 +2,33 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { FieldMap, cellRef } from '../components/FieldMap';
 import { Icon } from '../components/Icon';
-import { KIND_LABEL, KindGlyph, VERDICT_LABEL, VerdictStamp, pct } from '../components/Marks';
+import { KIND_LABEL, KindGlyph, VerdictStamp, pct } from '../components/Marks';
 import { cellKey, countCells, gapProbability } from '../data/generate';
 import { pendingView } from '../components/Pending';
+import { QuestionCard } from '../components/QuestionCard';
+import { QuickReplies } from '../components/QuickReplies';
+import { api } from '../api/client';
+import { askAssistant } from '../data/assistant';
+import { answerText, type Question } from '../data/conversation';
+import { downloadFromUrl, downloadGapLocal, references } from '../data/exportGap';
 import { useStore } from '../data/store';
 import { useProject } from '../data/useProject';
-import type { Gap, Project } from '../data/types';
+import type { Gap } from '../data/types';
 import { fmtDate } from './Home';
 import { NotFound } from './NotFound';
 import './dossier.css';
 
 const DISMISS_REASONS = ['I already knew about it', 'It is outside my scope', 'The gap is wrong'];
 
-interface Ref {
-  n: number;
-  authors: string;
-  year: number;
-  title: string;
-}
-
-/** Number every cited paper once, in order of first citation. */
-function references(g: Gap) {
-  const refs: Ref[] = [];
-  const add = (authors: string, year: number, title: string) => {
-    const hit = refs.find((r) => r.title === title);
-    if (hit) return hit.n;
-    refs.push({ n: refs.length + 1, authors, year, title });
-    return refs.length;
-  };
-  const closedBy = g.closedBy ? add(g.closedBy.authors, g.closedBy.year, g.closedBy.paper) : null;
-  const quotes = g.quotes.map((q) => add(q.authors, q.year, q.paper));
-  const rebuttal = g.rebuttal ? add(g.rebuttal.authors, g.rebuttal.year, g.rebuttal.paper) : null;
-  return { refs, closedBy, quotes, rebuttal };
-}
+const NOT_INTERESTING: Question = {
+  id: 'not-interesting',
+  kind: 'single',
+  prompt: 'What makes it not interesting?',
+  why: 'Your reason helps rank gaps better.',
+  options: ['Too narrow to matter', 'Not a meaningful combination', 'Already common practice', 'Out of scope for me'].map((label) => ({ id: label, label })),
+  allowOther: true,
+  allowSkip: false,
+};
 
 function Likelihood({ g }: { g: Gap }) {
   const p = gapProbability(g);
@@ -100,51 +94,12 @@ function Likelihood({ g }: { g: Gap }) {
   );
 }
 
-function exportMarkdown(p: Project, g: Gap) {
-  const prob = gapProbability(g);
-  const { refs } = references(g);
-  const lines = [
-    `# ${g.title}`,
-    '',
-    `*Gap report from the map “${p.topic}”. ${KIND_LABEL[g.kind]}. Status: ${VERDICT_LABEL[g.verdict]}${prob !== null ? `, ${pct(prob)} likely still open` : ''}.*`,
-    '',
-    `**Abstract.** ${g.claim}`,
-    '',
-    `## 1. Evidence from the map`,
-    ...g.grounds.map((x) => `- ${x}`),
-    '',
-    `## 2. Why it matters`,
-    g.warrant,
-    '',
-    ...(g.quotes.length ? ['## 3. What authors have written', ...g.quotes.map((q) => `> ${q.text}\n>\n> ${q.authors} (${q.year}), ${q.section} section.\n`)] : []),
-    ...(g.rebuttal ? ['## 4. Closest prior work', `${g.rebuttal.authors} (${g.rebuttal.year}). ${g.rebuttal.why}`, ''] : []),
-    `## 5. Proposed research question`,
-    g.question,
-    '',
-    `## 6. A minimal study`,
-    `- Data: ${g.study.data}`,
-    `- Method: ${g.study.method}`,
-    `- Baseline: ${g.study.baseline}`,
-    `- Measure: ${g.study.metric}`,
-    '',
-    ...(refs.length ? ['## References', ...refs.map((r) => `${r.n}. ${r.authors} (${r.year}). *${r.title}*.`), ''] : []),
-    p.demo ? '_Demo data: papers and quotes are synthetic._' : '',
-  ];
-  const blob = new Blob([lines.join('\n')], { type: 'text/markdown' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `gap-report-${g.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}.md`;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
 export function Dossier() {
   const { id, gapId } = useParams();
-  const { flags, toggleWatch, dismissGap, restoreGap, challengeGap } = useStore();
+  const { flags, toggleWatch, dismissGap, restoreGap, challengeGap, mode } = useStore();
   const { p, state, retry } = useProject(id);
   const g = p?.gaps.find((x) => x.id === gapId);
-  const [panel, setPanel] = useState<'none' | 'challenge' | 'dismiss'>('none');
+  const [panel, setPanel] = useState<'none' | 'challenge' | 'dismiss' | 'uninteresting'>('none');
   const [doi, setDoi] = useState('');
   const [doiError, setDoiError] = useState('');
 
@@ -219,9 +174,26 @@ export function Dossier() {
             <button className="btn" aria-expanded={panel === 'challenge'} onClick={() => setPanel(panel === 'challenge' ? 'none' : 'challenge')}>
               <Icon name="flag" /> Challenge
             </button>
-            <button className="btn" onClick={() => exportMarkdown(p, g)}>
-              <Icon name="download" /> Export
-            </button>
+            <details className="export-menu">
+              <summary className="btn">
+                <Icon name="download" /> Export
+              </summary>
+              <div className="export-list">
+                {(['md', 'bib'] as const).map((f) => (
+                  <button
+                    key={f}
+                    className="btn btn-ghost"
+                    onClick={(e) => {
+                      if (mode === 'api') downloadFromUrl(api.exportUrl(g.id, f));
+                      else downloadGapLocal(p, g, f);
+                      e.currentTarget.closest('details')?.removeAttribute('open');
+                    }}
+                  >
+                    {f === 'md' ? 'Download report (Markdown)' : 'Download references (BibTeX)'}
+                  </button>
+                ))}
+              </div>
+            </details>
             {dismissed ? (
               <button className="btn btn-ghost" onClick={() => restoreGap(g.id)}>
                 <Icon name="undo" /> Restore
@@ -234,6 +206,31 @@ export function Dossier() {
           </div>
         </div>
 
+        {!dismissed && (
+          <QuickReplies
+            label="What do you think of this gap?"
+            items={[
+              { label: 'I know a paper that covers this', pressed: panel === 'challenge', onClick: () => setPanel(panel === 'challenge' ? 'none' : 'challenge') },
+              { label: 'Not interesting', pressed: panel === 'uninteresting', onClick: () => setPanel(panel === 'uninteresting' ? 'none' : 'uninteresting') },
+              { label: 'Why is it still open?', onClick: () => askAssistant('Why is it still open?') },
+              { label: 'How could I narrow it?', onClick: () => askAssistant('How could I narrow it?') },
+            ]}
+          />
+        )}
+        {panel === 'uninteresting' && (
+          <div className="drawer">
+            <QuestionCard
+              compact
+              question={NOT_INTERESTING}
+              submitLabel="Dismiss this gap"
+              autoFocus
+              onSubmit={(a) => {
+                dismissGap(g.id, answerText(NOT_INTERESTING, a));
+                setPanel('none');
+              }}
+            />
+          </div>
+        )}
         {panel === 'challenge' && (
           <form className="drawer" onSubmit={submitChallenge}>
             <label htmlFor="doi" className="drawer-label">

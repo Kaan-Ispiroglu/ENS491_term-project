@@ -73,6 +73,17 @@ Ask on a real map and judge whether answers stay inside the map and cite correct
 - [ ] Gold set for topic 1: `python -m eval.gold.export_sample --project <id> --n 100 --topic T --out eval/gold/T_annotate.csv`, two annotators, then `python -m eval.score_gold agreement` and `accuracy`. Once `eval/results/extraction_accuracy.json` exists, new builds use the measured value and the gap report stops saying "assumed".
 - [ ] Leakage control on the GPU (eval/README.md, Llama 3.1 8B via vLLM).
 
+## 8b. Guided interaction (added 2026-10-25 evening; verified once live)
+
+- [x] Scoping conversation end to end in the browser against the live backend (federated learning for medical imaging): 5 cards, summary, build starts. The step after the years question takes ~30 s (it proposes dimensions and reads 20 abstracts); the page says so while it works.
+- [x] Assistant: starter chips, a follow-up chip, and a clarifying card for "compare" built from the map's real dimensions.
+- [x] Gap report: "Not interesting" reasons card; BibTeX (20 entries) and Markdown exports via the API.
+- [x] Split suggestion for "Deep learning" on the battery map (~17 s), evidence counted on 30 papers.
+- [ ] Run a split to completion and check the map, gaps and watched state afterwards.
+- [ ] Judge the wording of the subfield options on a topic you know: are the narrower options really narrower and useful? (Counts are now title-and-abstract matches, so a narrower option never counts more than the topic.)
+- [ ] Split proposals can mix kinds of values (live: "Uncertainty-aware prediction" offered next to model architectures). Untick such options; tighten the `split.suggest` prompt if it recurs.
+- [ ] On phones: the question cards, the summary card and the assistant chips.
+
 ## 9. Known weaknesses to keep an eye on
 
 - OpenAlex lacks abstracts for many publishers: the battery build set aside 602 results without one. Filling them from Semantic Scholar (needs its key) would roughly double the usable papers in engineering fields.

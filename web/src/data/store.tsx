@@ -144,6 +144,7 @@ function DemoStoreProvider({ children }: { children: ReactNode }) {
     },
     updateDims: async (id, dims) => patch(id, { dims }),
     startBuild: async (id) => patch(id, { status: 'building' }),
+    splitValue: () => Promise.reject(new Error('Splitting a value needs the real backend.')),
     finishBuild: (id) => patch(id, { status: 'ready', builtOn: today() }),
     toggleWatch: (gapId) => setFlags((f) => ({ ...f, watched: { ...f.watched, [gapId]: !f.watched[gapId] } })),
     dismissGap: (gapId, reason) => setFlags((f) => ({ ...f, dismissed: { ...f.dismissed, [gapId]: reason } })),

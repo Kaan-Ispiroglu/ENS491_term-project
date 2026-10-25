@@ -1,0 +1,105 @@
+.convo {
+  container-type: inline-size;
+  max-width: 760px;
+  margin: 0 auto;
+  padding-top: 24px;
+  display: grid;
+  gap: 18px;
+}
+.convo-topic { max-width: 900px; align-content: start; }
+.convo-topic-form { display: grid; gap: 18px; }
+.convo-q { display: block; font-size: clamp(36px, 7cqi, 60px); }
+.convo-topic-input {
+  width: 100%;
+  border: 0;
+  border-bottom: 2px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  padding: 10px 0 12px;
+  font-size: clamp(20px, 3.4cqi, 28px);
+  outline: none;
+  transition: border-color 0.2s var(--ease);
+}
+.convo-topic-input::placeholder { color: var(--ink-3); font-style: italic; }
+.convo-topic-input:focus { border-bottom-color: var(--mark); }
+.convo-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.convo-link:hover { color: var(--ink); }
+.convo-working { display: flex; align-items: center; gap: 12px; color: var(--ink-2); font-family: var(--f-read); font-size: 1.1rem; margin: 8px 0; }
+.convo-spinner {
+  width: 16px; height: 16px; border-radius: 50%;
+  border: 2px solid var(--rule); border-top-color: var(--ink);
+  animation: convo-spin 0.8s linear infinite;
+}
+@keyframes convo-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .convo-spinner { animation-duration: 3s; } }
+
+.convo-head { display: grid; gap: 6px; justify-items: start; }
+.convo-based { margin: 0; color: var(--ink-2); font-size: 14px; }
+.convo-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.convo-item { animation: convo-in 0.3s var(--ease); }
+@keyframes convo-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .convo-item { animation: none; } }
+
+.convo-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'p c' 'a c';
+  gap: 2px 12px;
+  align-items: center;
+  padding: 12px 16px;
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-3);
+  background: var(--paper);
+}
+.convo-row.is-stale { opacity: 0.5; }
+.convo-row-prompt { grid-area: p; font-size: 13.5px; color: var(--ink-2); }
+.convo-row-answer { grid-area: a; font-weight: 650; overflow-wrap: anywhere; }
+.convo-change { grid-area: c; }
+.convo-warn { margin: 8px 2px 0; font-size: 13.5px; color: var(--ink-2); }
+.convo-error { margin: 0; }
+
+.summary {
+  background: var(--sheet);
+  border: 1px solid var(--ink);
+  border-radius: var(--r-3);
+  box-shadow: var(--shadow-lift);
+  padding: 24px 26px;
+  display: grid;
+  gap: 14px;
+  outline: none;
+}
+.summary-title { font-size: clamp(28px, 6cqi, 40px); margin: 0; }
+.summary-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; margin: 0; }
+.summary-facts dd { margin: 2px 0 0; }
+.summary-dims { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.summary-dims li { display: grid; gap: 4px; padding-top: 12px; border-top: 1px solid var(--rule-2); }
+.summary-dim-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.summary-fill-text { color: var(--ink-3); font-size: 13px; }
+.summary-values { color: var(--ink-2); font-size: 14px; }
+.summary-fill { display: block; height: 4px; background: var(--rule-2); border-radius: 2px; overflow: hidden; margin-top: 2px; }
+.summary-fill span { display: block; height: 100%; background: var(--ink-2); }
+.summary-notes { margin: 0; padding: 10px 14px 10px 30px; border-left: 3px solid var(--mark-line); background: var(--mark-tint); color: var(--mark-ink); font-size: 14px; display: grid; gap: 4px; }
+.summary-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 6px; }
+
+@container (max-width: 520px) {
+  .summary { padding: 18px 16px; }
+  .summary-facts { grid-template-columns: 1fr; }
+  .convo-row { padding: 10px 12px; }
+}
+
+.convo-working {
+  margin: 10px 2px 0;
+  color: var(--ink-2);
+  font-size: 0.92rem;
+  font-style: italic;
+}

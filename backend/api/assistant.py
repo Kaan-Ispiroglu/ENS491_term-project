@@ -254,7 +254,8 @@ def build_actions(reply: dict[str, Any], ctx: Context, order: list[int], gap_id:
         actions.append(ReplyAction(type="open", label="Open the report", to=f"/p/{ctx.project['_id']}/gaps/{gid}"))
         if not by_id[gid].get("watched"):
             actions.append(ReplyAction(type="watch", label="Watch this gap", gap_id=gid))
-    if gap_id and gap_id in by_id:
+    # An answer that cites nothing (e.g. "the map does not say") earns no buttons.
+    if gap_id and gap_id in by_id and order:
         actions.append(ReplyAction(type="export", label="Download references", gap_id=gap_id, format="bib"))
     return [dump(a) for a in actions[:3]]
 

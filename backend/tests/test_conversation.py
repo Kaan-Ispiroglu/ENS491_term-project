@@ -49,7 +49,12 @@ def _opt(q, oid):
 
 
 def _count(fake_openalex, query, years=None):
-    return sum(1 for _ in fake_openalex._matches(query, years, None))
+    return len(fake_openalex._all_match(query, years, None))
+
+
+def _spec(conv_state, oid):
+    """The phrases an option is counted with: the topic plus a narrower option's terms."""
+    return conv_state["scopeQueries"][oid]
 
 
 def _run_through(client, pid, conv):
@@ -71,11 +76,18 @@ def test_happy_path_and_evidence_is_counted(client, fake_openalex, db):
     scope = conv["questions"][0]
     assert scope["preselected"] == ["keep"] and scope["allowOther"] and scope["kind"] == "single"
     assert 3 <= len(scope["options"]) <= 6
+    state = db.projects.find_one({"_id": pid})["conversation"]
+    keep_n = _count(fake_openalex, TOPIC)
     for o in scope["options"]:
-        label = TOPIC if o["id"] == "keep" else o["label"]
-        n = _count(fake_openalex, label)
+        spec = _spec(state, o["id"])
+        if o["id"].startswith("narrow"):
+            assert spec[0] == TOPIC and len(spec) == 2  # topic AND the subfield's terms
+        n = _count(fake_openalex, spec)
         assert o["evidence"] == f"≈ {n:,} paper" + ("" if n == 1 else "s")
+        if o["id"].startswith("narrow"):
+            assert n <= keep_n  # a narrower option never counts more than the topic
     narrow = next(o for o in scope["options"] if o["id"].startswith("narrow"))
+    narrow_spec = _spec(state, narrow["id"])
 
     conv = _answer(client, pid, "scope", [narrow["id"]]).json()
     assert conv["next"] == "goal"
@@ -86,7 +98,7 @@ def test_happy_path_and_evidence_is_counted(client, fake_openalex, db):
     window = conv["questions"][-1]
     assert window["id"] == "window"
     last = convo.this_year()
-    years = {str(y): _year(fake_openalex, narrow["label"], y) for y in range(last - 14, last + 1)}
+    years = {str(y): _year(fake_openalex, narrow_spec, y) for y in range(last - 14, last + 1)}
     assert window["chart"]["counts"] == years
     for n in convo.WINDOW_YEARS:
         total = sum(years[str(y)] for y in range(last - n + 1, last + 1))
@@ -113,7 +125,7 @@ def test_happy_path_and_evidence_is_counted(client, fake_openalex, db):
     assert s["topic"] == narrow["label"] and s["goal"] == "thesis" and s["window"] == [last - 4, last]
     assert s["exclude"] == [exclude["options"][0]["label"]]
     assert [d["id"] for d in s["dims"]] == dims_q["preselected"]
-    assert s["estimatedPapers"] == _count(fake_openalex, narrow["label"], (last - 4, last))
+    assert s["estimatedPapers"] == _count(fake_openalex, narrow_spec, (last - 4, last))
     assert set(s["dimFill"]) == {d["id"] for d in s["dims"]}
     assert all(0 <= v <= 1 for v in s["dimFill"].values())
     assert client.get(f"/api/projects/{pid}/conversation").json() == conv

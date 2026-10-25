@@ -48,7 +48,7 @@ _STOP = {"the", "and", "for", "of", "in", "on", "a", "an", "to", "with", "from",
 SUBFIELDS_SCHEMA = {
     "type": "object",
     "properties": {
-        "narrower": {"type": "array", "items": {"type": "object", "properties": {"label": {"type": "string"}, "description": {"type": "string"}}, "required": ["label", "description"]}},
+        "narrower": {"type": "array", "items": {"type": "object", "properties": {"label": {"type": "string"}, "description": {"type": "string"}, "terms": {"type": "string"}}, "required": ["label", "description", "terms"]}},
         "broader": {"type": "object", "properties": {"label": {"type": "string"}, "description": {"type": "string"}}, "required": ["label", "description"]},
     },
     "required": ["narrower", "broader"],
@@ -57,7 +57,9 @@ SUBFIELDS_BODY = """
 A researcher names a topic. Using the titles of papers found on it, propose 2 to 4 narrower subfields
 of the topic and one broader framing that contains it. Each is a short search phrase (three to eight words,
 plain English, no quotation marks) a literature search would match, with a one-line description of what
-it covers. Do not repeat the topic itself. Do not give numbers.
+it covers. For each narrower subfield also give `terms`: one to three words that set it apart within the
+topic and would appear in such a paper's title or abstract (e.g. "gills", "human health risk"). Do not
+repeat the topic itself. Do not give numbers.
 """
 CUSTOM_DIM_SCHEMA = {"type": "object", "properties": {"values": {"type": "array", "items": {"type": "string"}}}, "required": ["values"]}
 CUSTOM_DIM_BODY = """
@@ -208,7 +210,19 @@ def chosen_window(state: dict[str, Any]) -> tuple[int, int]:
 # ── Questions ────────────────────────────────────────────────────────────────
 
 
-async def _counts(openalex, queries: list[str]) -> list[int | None]:
+def scope_query(state: dict[str, Any]) -> list[str]:
+    """Phrases (ANDed) that count papers for the chosen scope: a narrower subfield is the
+    topic plus its distinguishing terms, so its count is always a subset of the topic's."""
+    a = _answer(state, "scope")
+    queries = state.get("scopeQueries") or {}
+    if a and _clean(a.get("other"), 300):
+        return [_clean(a["other"], 300)]
+    if a and a.get("selected") and a["selected"][0] in queries:
+        return list(queries[a["selected"][0]])
+    return [refined_topic(state)]
+
+
+async def _counts(openalex, queries: list[str | list[str]]) -> list[int | None]:
     out = await asyncio.gather(*(openalex.count(q) for q in queries), return_exceptions=True)
     return [None if isinstance(x, BaseException) else x for x in out]
 
@@ -219,6 +233,7 @@ async def scope_question(llm, openalex, state: dict[str, Any]) -> Question | Non
         return None
     titles = "\n".join(f"- {_clean(p['title'], 160)}" for p in state["sample"][:40])
     proposals: list[tuple[str, str, str]] = []
+    specs: dict[str, list[str]] = {"keep": [topic]}
     try:
         out = await llm.json(
             task="conversation.subfields",
@@ -231,14 +246,19 @@ async def scope_question(llm, openalex, state: dict[str, Any]) -> Question | Non
             label = _clean(item.get("label"))
             if label and label.lower() not in used and n <= 4:
                 used.add(label.lower())
-                proposals.append((f"narrow-{len(proposals) + 1}", label, _clean(item.get("description"), 200)))
+                oid = f"narrow-{len(proposals) + 1}"
+                terms = _clean(item.get("terms"), 60)
+                specs[oid] = [topic, terms] if terms else [label]
+                proposals.append((oid, label, _clean(item.get("description"), 200)))
         broad = out.get("broader") or {}
         label = _clean(broad.get("label"))
         if label and label.lower() not in used:
+            specs["broad"] = [label]
             proposals.append(("broad", label, _clean(broad.get("description"), 200)))
     except Exception:
         log.exception("subfield proposal failed for %r", topic)
-    counts = await _counts(openalex, [topic] + [label for _, label, _ in proposals])
+    state["scopeQueries"] = specs
+    counts = await _counts(openalex, [specs["keep"]] + [specs[oid] for oid, _, _ in proposals])
 
     def evidence(n: int | None) -> str | None:
         return count_evidence(n) if n is not None else None
@@ -251,7 +271,7 @@ async def scope_question(llm, openalex, state: dict[str, Any]) -> Question | Non
         id="scope",
         kind="single",
         prompt="How wide should the map be?",
-        why="A narrower topic gives a denser map; a broader one shows more of the neighbouring work. Counts are papers on OpenAlex matching each phrase.",
+        why="A narrower topic gives a denser map; a broader one shows more of the neighbouring work. Counts are papers on OpenAlex whose title or abstract mentions each topic.",
         options=options,
         allow_other=True,
         preselected=["keep"],
@@ -275,7 +295,7 @@ async def window_question(openalex, state: dict[str, Any]) -> Question:
     last = this_year()
     counts: dict[str, int] | None = None
     try:
-        raw = await openalex.year_counts(topic, years=(last - SAMPLE_YEARS + 1, last))
+        raw = await openalex.year_counts(scope_query(state), years=(last - SAMPLE_YEARS + 1, last))
         counts = {str(y): int(raw.get(str(y), 0)) for y in range(last - SAMPLE_YEARS + 1, last + 1)}
     except Exception:
         log.exception("year counts failed for %r", topic)
@@ -365,6 +385,7 @@ async def exclude_question(llm, state: dict[str, Any]) -> Question | None:
         kinds = []
         for raw in out.get("kinds") or []:
             label = _clean(raw, 60)
+            label = label[:1].upper() + label[1:] if label else label
             if label and label.lower() not in {k.lower() for k in kinds} | {o.label.lower() for o in options}:
                 kinds.append(label)
         for label in kinds[:3]:
@@ -536,7 +557,7 @@ async def build_summary(llm, openalex, state: dict[str, Any]) -> dict[str, Any]:
         notes.append("No sampled abstracts matched the topic closely enough to suggest dimensions; add your own before building the map.")
 
     try:
-        estimated = await openalex.count(topic, years=window)
+        estimated = await openalex.count(scope_query(state), years=window)
     except Exception:
         log.exception("paper count failed for %r", topic)
         estimated = None

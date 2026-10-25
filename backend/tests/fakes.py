@@ -92,16 +92,25 @@ class FakeOpenAlex(OpenAlex):
             if self._in_window(p, years, until) and len(q & tokens(p["title"] + " " + p["abstract"])) >= max(1, len(q) // 2):
                 yield p
 
-    async def count(self, query, *, mode="keyword", years=None, until=None):
+    async def count(self, query, *, years=None, until=None):
         self.queries.append(("count", query))
-        return sum(1 for _ in self._matches(query, years, until))
+        return len(self._all_match(query, years, until))
 
     async def year_counts(self, query, *, years=None):
         self.queries.append(("years", query))
         out: dict[str, int] = {}
-        for p in self._matches(query, years, None):
+        for p in self._all_match(query, years, None):
             out[str(p["year"])] = out.get(str(p["year"]), 0) + 1
         return out
+
+    def _all_match(self, query, years, until):
+        """Papers matching every phrase (the real client ANDs title-and-abstract filters)."""
+        phrases = [query] if isinstance(query, str) else query
+        sets = [{p["id"]: p for p in self._matches(q, years, until)} for q in phrases]
+        if not sets:
+            return []
+        common = set(sets[0]).intersection(*sets[1:])
+        return [sets[0][i] for i in common]
 
     async def works(self, ids):
         return [dict(self.by_id[i]) for i in ids if i in self.by_id]

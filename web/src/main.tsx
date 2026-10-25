@@ -4,6 +4,7 @@ import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { Shell } from './components/Shell';
 import { StoreProvider } from './data/store';
 import { Build } from './pages/Build';
+import { Conversation } from './pages/Conversation';
 import { Dossier } from './pages/Dossier';
 import { Home } from './pages/Home';
 import { MapView } from './pages/MapView';
@@ -30,7 +31,8 @@ createRoot(document.getElementById('root')!).render(
         <Routes>
           <Route element={<Shell />}>
             <Route index element={<Home />} />
-            <Route path="new" element={<NewProject />} />
+            <Route path="new" element={<Conversation />} />
+            <Route path="new/manual" element={<NewProject />} />
             <Route path="watchlist" element={<Watchlist />} />
             <Route path="p/:id" element={<MapView />} />
             <Route path="p/:id/scope" element={<Scope />} />

@@ -26,12 +26,12 @@ export interface Reply {
   /** Light markup: blank-line paragraphs, "- " bullets, **bold**, [n] citations. */
   text: string;
   sources: Source[];
-  links: Array<{ label: string; to: string   /** Follow-up questions shown as chips; clicking one asks it. */
+  links: Array<{ label: string; to: string }>;
+  /** Follow-up questions shown as chips; clicking one asks it. */
   suggestions?: string[];
   /** A clarifying question shown as a clickable card; the answer is sent as the next message. */
   ask?: Question;
   actions?: ReplyAction[];
-}>;
   command?: MapCommand;
   /** Plain description of what the command changed, shown under the answer. */
   applied?: string;
@@ -91,7 +91,42 @@ export const SUGGESTIONS = {
   gap: ['Why was this gap flagged?', 'What does the percentage mean?', 'Has anyone done this already?', 'How would I study it?'],
 };
 
+/** Opens the assistant (the shell listens) and asks it a question about what is in view. */
+export const ASK_EVENT = 'researchlens:ask';
+export function askAssistant(question: string) {
+  window.dispatchEvent(new CustomEvent<string>(ASK_EVENT, { detail: question }));
+}
+
+/** Demo replies: the scripted answer plus follow-up chips and one-click actions. */
 export function answer(raw: string, ctx: AssistantContext): Reply {
+  const reply = answerCore(raw, ctx);
+  const { project: p, gap: g } = ctx;
+  const asked = raw.toLowerCase().trim();
+
+  if (!reply.suggestions && !reply.ask) {
+    const pool = g
+      ? ['Why was this gap flagged?', 'Why is it still open?', 'Has anyone done this already?', 'How could I narrow it?', 'How would I study it?']
+      : p
+        ? ['Summarise this map', 'Which gap should I start with?', 'Which papers should I read first?', 'Show only conflicting findings', 'Compare two dimensions']
+        : SUGGESTIONS.home;
+    reply.suggestions = pool.filter((x) => x.toLowerCase() !== asked).slice(0, 3);
+  }
+
+  if (!reply.actions && !reply.ask) {
+    const gapId = g?.id ?? reply.links.map((l) => l.to.match(/\/gaps\/([^/]+)$/)?.[1]).find(Boolean);
+    const target = p?.gaps.find((x) => x.id === gapId);
+    // Only an answer grounded in the map earns actions; "I could not match that" gets none.
+    if (target && (reply.sources.length > 0 || reply.links.length > 0)) {
+      const actions: ReplyAction[] = [{ type: 'watch', label: 'Watch this gap', gapId: target.id }];
+      if (!g) actions.unshift({ type: 'open', label: 'Open the report', to: `/p/${p!.id}/gaps/${target.id}` });
+      actions.push({ type: 'export', label: 'Download references', gapId: target.id, format: 'bib' });
+      reply.actions = actions;
+    }
+  }
+  return reply;
+}
+
+function answerCore(raw: string, ctx: AssistantContext): Reply {
   const q = raw.toLowerCase().trim();
   const { project: p, gap: g } = ctx;
   const reply: Reply = { text: '', sources: [], links: [] };
@@ -162,6 +197,17 @@ export function answer(raw: string, ctx: AssistantContext): Reply {
       }
       return reply;
     }
+    if (/still open|why .*open|remain/.test(q) && g.confidence && !g.closedBy) {
+      reply.text = `The check read ${g.confidence.papersChecked} candidate papers, including papers that cite the sources of this gap, and none studies it. Because some papers can be missed, it is reported as ${pct(gapProbability(g) ?? 0)} likely open rather than certain.`;
+      reply.suggestions = ['What does the percentage mean?', 'Has anyone done this already?'];
+      return reply;
+    }
+    if (/narrow|scope down|smaller|specific/.test(q)) {
+      const vals = g.cell ? Object.entries(g.cell).map(([dimId, vId]) => p.dims.find((d) => d.id === dimId)?.values.find((v) => v.id === vId)?.label).filter(Boolean) : [];
+      reply.text = `Three ways to make it smaller and easier to defend:\n\n- Pick **one** of the two values${vals.length ? ` (${vals.join(' or ')})` : ''} and fix a single setting for it, such as one language or one benchmark.\n- Shorten the time window to papers published since the nearest neighbours appeared.\n- Keep the baseline from the minimal study and drop the extra measures.\n\nOn the map you can also split a value into finer ones and re-check.`;
+      reply.suggestions = ['How would I study it?', 'Has anyone done this already?'];
+      return reply;
+    }
     if (/why|flag|reason|evidence|grounds/.test(q)) {
       const quotes = g.quotes.slice(0, 2);
       reply.text = `It was flagged as ${kindPhrase(g.kind)} because:\n\n${g.grounds.map((x) => `- ${x}`).join('\n')}\n\n${g.warrant}${
@@ -195,7 +241,20 @@ export function answer(raw: string, ctx: AssistantContext): Reply {
   }
 
   const dimsHit = mentionedDims(q, p.dims);
-  if (dimsHit.length && /by|compare|switch|show|rows|columns|axis|across|against/.test(q)) {
+  if (!dimsHit.length && p.dims.length > 1 && /compare|switch|swap|rows|columns|axes|axis/.test(q)) {
+    reply.text = 'One quick question before I change the map.';
+    reply.ask = {
+      id: 'axis',
+      kind: 'single',
+      prompt: 'Which dimension should the rows show?',
+      why: 'The columns keep their current dimension unless you name both.',
+      options: p.dims.map((d) => ({ id: d.id, label: d.name, detail: `${d.values.length} values` })),
+      allowOther: false,
+      allowSkip: false,
+    };
+    return reply;
+  }
+  if (dimsHit.length && (/by|compare|switch|show|rows|columns|axis|across|against/.test(q) || q.split(/\s+/).length <= 4)) {
     const cmd: MapCommand = dimsHit.length >= 2 ? { type: 'axes', x: dimsHit[0].id, y: dimsHit[1].id } : { type: 'axes', y: dimsHit[0].id };
     reply.command = cmd;
     reply.applied =

@@ -26,7 +26,7 @@ def _subfields(prompt: str) -> dict:
     topic = _topic(prompt)
     words = _common_words(prompt, 3)
     return {
-        "narrower": [{"label": f"{topic} {w}", "description": f"Work on {topic.lower()} that involves {w}."} for w in words[:3]],
+        "narrower": [{"label": f"{topic} {w}", "description": f"Work on {topic.lower()} that involves {w}.", "terms": w} for w in words[:3]],
         "broader": {"label": " ".join(topic.split()[-3:]), "description": "The wider area this topic sits in."},
     }
 

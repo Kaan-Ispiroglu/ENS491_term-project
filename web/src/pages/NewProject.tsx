@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { useStore } from '../data/store';
 import type { Goal } from '../data/types';
@@ -55,7 +55,7 @@ export function NewProject() {
   return (
     <form className="new" onSubmit={submit} noValidate>
       <div className="new-main">
-        <span className="t-label">New map</span>
+        <span className="t-label">New map · manual setup</span>
         <label htmlFor="topic" className="t-display new-q">
           Which research area should we chart?
         </label>
@@ -121,6 +121,9 @@ export function NewProject() {
             {busy ? 'Proposing dimensions…' : 'Propose dimensions'} <Icon name="forward" />
           </button>
           <span className="new-note">Nothing is searched until you confirm the dimensions.</span>
+          <Link to="/new" className="new-note" style={{ textDecoration: 'underline' }}>
+            Use guided setup instead
+          </Link>
         </div>
       </div>
 
