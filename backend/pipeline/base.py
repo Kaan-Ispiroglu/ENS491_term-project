@@ -145,3 +145,25 @@ def cite_label(paper: dict[str, Any]) -> str:
     """Reference-list entry used in reports and assistant sources."""
     venue = f" {paper['venue']}." if paper.get("venue") else ""
     return f"{paper.get('authors', 'Unknown')} ({paper.get('year', 'n.d.')}). {paper.get('title', '')}.{venue}"
+
+
+_SENTENCE_END = re.compile(r"[.!?](?=\s)|\n")
+
+
+def sentence_span(text: str, span: tuple[int, int], max_len: int = 320) -> tuple[int, int]:
+    """Widen an exact span to the sentence around it, so a quoted fragment reads as evidence.
+
+    The result is still an exact substring of `text`. Spans already longer than
+    `max_len`, or sentences that would exceed it, are returned unchanged.
+    """
+    s, e = span
+    start = 0
+    for m in _SENTENCE_END.finditer(text, 0, s):
+        start = m.end()
+    while start < s and text[start].isspace():
+        start += 1
+    m = _SENTENCE_END.search(text, max(s, e - 1))
+    end = len(text) if m is None else (m.end() if m.group() != "\n" else m.start())
+    if end - start > max_len or start > s or end < e:
+        return span
+    return start, end

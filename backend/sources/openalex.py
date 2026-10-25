@@ -13,6 +13,8 @@ import asyncio
 import hashlib
 import json
 import logging
+import random
+import time
 from datetime import date, datetime, timezone
 from typing import Any, Literal
 
@@ -91,8 +93,12 @@ class OpenAlex:
         self.key_refused = False
         self.use_cache = use_cache
         self._sem = asyncio.Semaphore(concurrency)
+        # Semantic search is rate-limited to about one request at a time.
+        self._semantic = asyncio.Lock()
+        self._last_semantic = 0.0
         self.requests = 0
         self.cost_usd = 0.0
+        self.remaining_usd: float | None = None
 
     def status(self) -> dict[str, Any]:
         return {
@@ -100,6 +106,7 @@ class OpenAlex:
             "keyRefused": self.key_refused,
             "requests": self.requests,
             "costUsd": round(self.cost_usd, 4),
+            "remainingUsdToday": self.remaining_usd,
         }
 
     # ── Low level ────────────────────────────────────────────────────────────
@@ -122,8 +129,20 @@ class OpenAlex:
         return body
 
     async def _fetch(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
+        if "search.semantic" in params:
+            async with self._semantic:
+                wait = self._last_semantic + 1.1 - time.monotonic()
+                if wait > 0:
+                    await asyncio.sleep(wait)
+                try:
+                    return await self._fetch_retrying(path, params)
+                finally:
+                    self._last_semantic = time.monotonic()
+        return await self._fetch_retrying(path, params)
+
+    async def _fetch_retrying(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
         delay = 1.0
-        for attempt in range(5):
+        for attempt in range(8):
             send = dict(params)
             if self.api_key and not self.key_refused:
                 send["api_key"] = self.api_key
@@ -133,16 +152,25 @@ class OpenAlex:
                 except httpx.HTTPError as e:
                     log.warning("openalex %s: %s", path, e)
                     await asyncio.sleep(delay)
-                    delay *= 2
+                    delay = min(delay * 2, 30)
                     continue
             self.requests += 1
+            remaining = r.headers.get("x-ratelimit-remaining-usd")
+            if remaining is not None:
+                try:
+                    self.remaining_usd = float(remaining)
+                except ValueError:
+                    pass
             if r.status_code in (401, 403) and "api_key" in send:
                 log.warning("openalex refused the API key (not activated?); continuing without it")
                 self.key_refused = True
                 continue
+            if r.status_code == 429 and self.remaining_usd is not None and self.remaining_usd <= 0:
+                raise OpenAlexError("OpenAlex daily budget used up")
             if r.status_code == 429 or r.status_code >= 500:
-                await asyncio.sleep(float(r.headers.get("retry-after", delay)))
-                delay *= 2
+                retry = r.headers.get("retry-after")
+                await asyncio.sleep(float(retry) if retry and retry.isdigit() else delay + random.random())
+                delay = min(delay * 2, 30)
                 continue
             if r.status_code >= 400:
                 raise OpenAlexError(f"OpenAlex {path} HTTP {r.status_code}: {r.text[:300]}")

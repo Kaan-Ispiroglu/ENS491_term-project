@@ -53,7 +53,7 @@ def test_run_sets_confidence_only_for_checked(db):
     ctx = StageContext(project=project, db=db, llm=None, openalex=None, settings=None, emit=emit)  # type: ignore[arg-type]
     asyncio.run(confidence.run(ctx))
     a, b, c = (db.gaps.find_one({"_id": i}) for i in "abc")
-    assert a["confidence"] == {"prior": 0.5, "coverage": 0.8, "extraction": 0.9, "papersChecked": 3}
+    assert a["confidence"] == {"prior": 0.5, "coverage": 0.8, "extraction": 0.9, "papersChecked": 3, "extractionMeasured": False}
     assert a["rank"] == pytest.approx(confidence.rank(a))
     assert "confidence" not in b and b["rank"] == pytest.approx(0.5 * 0.2 * 0.75)
     assert c["pOpenOverride"] == 0.08 and c["confidence"]["prior"] == 0.4

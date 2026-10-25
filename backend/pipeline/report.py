@@ -180,7 +180,9 @@ async def write_report(ctx: StageContext, gap: dict[str, Any], papers: list[dict
             "Write a short gap report using only the facts given. Each sentence of the warrant explains why the gap "
             "matters and must cite the numbered evidence that supports it (cites). Do not add facts, numbers or quotations "
             "of your own. Also give the research claim, one research question, a minimal study (data, method, baseline, "
-            "metric) and a feasibility between 0 and 1.",
+            "metric) and a feasibility between 0 and 1. The study is an experiment a researcher in this field would run "
+            "to answer the question (a dataset or benchmark, a method to test, the strongest existing baseline, and the "
+            "field's usual metric); it is never a survey or count of the literature.",
         ),
         prompt=build_prompt(labels, gap.get("grounds") or [], evidence, prior_summary(gap)),
         schema=REPORT_SCHEMA,

@@ -1,0 +1,43 @@
+{
+  "name": "crispr-off-target",
+  "description": "Predicting where CRISPR-Cas nucleases cut outside the intended site. Literature frozen at 2022-01-01.",
+  "topic": "CRISPR off-target effect prediction",
+  "goal": "Find unstudied combinations of prediction method, editing system and validation data.",
+  "window": [2013, 2021],
+  "cutoff": "2022-01-01",
+  "dims": [
+    {
+      "id": "method",
+      "name": "Prediction method",
+      "values": [
+        {"id": "scoring-rules", "label": "Scoring rules"},
+        {"id": "random-forest", "label": "Random forest"},
+        {"id": "deep-learning", "label": "Deep learning"},
+        {"id": "transformer", "label": "Transformer"},
+        {"id": "ensemble", "label": "Ensemble"}
+      ]
+    },
+    {
+      "id": "editor",
+      "name": "Editing system",
+      "values": [
+        {"id": "spcas9", "label": "SpCas9"},
+        {"id": "cas12a", "label": "Cas12a"},
+        {"id": "base-editor", "label": "Base editor"},
+        {"id": "prime-editor", "label": "Prime editor"},
+        {"id": "cas13", "label": "Cas13"}
+      ]
+    },
+    {
+      "id": "data",
+      "name": "Validation data",
+      "values": [
+        {"id": "guide-seq", "label": "GUIDE-seq"},
+        {"id": "circle-seq", "label": "CIRCLE-seq"},
+        {"id": "digenome-seq", "label": "Digenome-seq"},
+        {"id": "cell-line", "label": "Cell line validation"},
+        {"id": "simulated", "label": "Simulated data"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "name": "battery-state-of-health",
+  "description": "Estimating the state of health of lithium-ion batteries. Literature frozen at 2023-01-01.",
+  "topic": "battery state of health estimation",
+  "goal": "Find unstudied combinations of estimation method, battery chemistry and input signal.",
+  "window": [2012, 2022],
+  "cutoff": "2023-01-01",
+  "dims": [
+    {
+      "id": "method",
+      "name": "Estimation method",
+      "values": [
+        {"id": "neural-network", "label": "Neural network"},
+        {"id": "kalman-filter", "label": "Kalman filter"},
+        {"id": "support-vector", "label": "Support vector regression"},
+        {"id": "gaussian-process", "label": "Gaussian process"},
+        {"id": "electrochemical", "label": "Electrochemical model"},
+        {"id": "equivalent-circuit", "label": "Equivalent circuit model"}
+      ]
+    },
+    {
+      "id": "chemistry",
+      "name": "Battery chemistry",
+      "values": [
+        {"id": "lfp", "label": "Lithium iron phosphate"},
+        {"id": "nmc", "label": "Nickel manganese cobalt"},
+        {"id": "nca", "label": "Nickel cobalt aluminium"},
+        {"id": "lco", "label": "Lithium cobalt oxide"},
+        {"id": "sodium-ion", "label": "Sodium-ion"}
+      ]
+    },
+    {
+      "id": "signal",
+      "name": "Input signal",
+      "values": [
+        {"id": "voltage-curve", "label": "Charging voltage curve"},
+        {"id": "incremental-capacity", "label": "Incremental capacity"},
+        {"id": "impedance", "label": "Impedance spectroscopy"},
+        {"id": "temperature", "label": "Temperature"},
+        {"id": "partial-charge", "label": "Partial charging data"}
+      ]
+    }
+  ]
+}

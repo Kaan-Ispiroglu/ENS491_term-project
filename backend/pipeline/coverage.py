@@ -62,6 +62,14 @@ def extraction_accuracy() -> float:
         return get_settings().default_extraction_accuracy
 
 
+def extraction_measured() -> bool:
+    """Whether the accuracy comes from a hand-checked sample rather than the default."""
+    try:
+        return "overall" in json.loads(ACCURACY_FILE.read_text())
+    except (OSError, ValueError, TypeError):
+        return False
+
+
 async def run(ctx: StageContext) -> None:
     relevant = ctx.relevant_papers()
     a = {p["_id"] for p in relevant if "A" in (p.get("channels") or [])}
@@ -71,7 +79,12 @@ async def run(ctx: StageContext) -> None:
     detail["n"] = r["union"]
     detail["coverageLow"] = r["coverageLow"]
     detail["coverageHigh"] = r["coverageHigh"]
-    ctx.update_project(coverage=r["coverage"], coverageDetail=detail, extraction=extraction_accuracy())
+    ctx.update_project(
+        coverage=r["coverage"],
+        coverageDetail=detail,
+        extraction=extraction_accuracy(),
+        extractionMeasured=extraction_measured(),
+    )
     pct = round(r["coverage"] * 100)
     if r["conservative"]:
         await ctx.log(

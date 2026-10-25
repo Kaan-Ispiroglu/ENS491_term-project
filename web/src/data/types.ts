@@ -53,6 +53,8 @@ export interface Confidence {
   /** Extraction recall measured on the gold set. */
   extraction: number;
   papersChecked: number;
+  /** False while the extraction figure is an assumed default, not yet measured on a gold set. */
+  extractionMeasured?: boolean;
 }
 
 export interface StudySketch {

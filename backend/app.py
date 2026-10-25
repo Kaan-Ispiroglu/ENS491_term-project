@@ -7,7 +7,9 @@ import contextlib
 import importlib
 import logging
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.api import health
@@ -59,6 +61,13 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    @app.exception_handler(RequestValidationError)
+    async def _invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
+        # The web shows `detail` as is, so it must be one plain sentence.
+        first = exc.errors()[0] if exc.errors() else {}
+        field = ".".join(str(p) for p in first.get("loc", [])[1:]) or "request"
+        return JSONResponse({"detail": f"Check the {field} field: {first.get('msg', 'it is not valid')}."}, 422)
+
     app.include_router(health.router)
     for name in _ROUTERS:
         try:

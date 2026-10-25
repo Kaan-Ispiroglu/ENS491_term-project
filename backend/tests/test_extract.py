@@ -74,7 +74,7 @@ def test_invalid_value_ids_and_bad_quotes_dropped():
 
     res = asyncio.run(extract.extract_papers(_llm(handler), DIMS, [PAPER], "t"))
     assert res[0]["facets"] == {"task": "qa"}
-    assert res[0]["facetEvidence"]["task"]["text"] == "question answering"
+    assert "question answering" in res[0]["facetEvidence"]["task"]["text"]  # widened to its sentence
     assert [c["text"] for c in res[0]["claims"]] == ["Our method reduces errors by 20 percent."]
 
 

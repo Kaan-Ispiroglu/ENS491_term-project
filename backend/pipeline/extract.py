@@ -18,7 +18,7 @@ from typing import Any, Awaitable, Callable
 
 from backend.llm.prompts import system
 from backend.llm.router import LLMError
-from backend.pipeline.base import StageContext, find_span, now
+from backend.pipeline.base import StageContext, find_span, now, sentence_span
 
 BATCH_SIZE = 10
 CONCURRENCY = 4
@@ -100,6 +100,8 @@ def _verify(dims: list[dict[str, Any]], paper: dict[str, Any], entry: dict[str, 
         if value in (None, "", "none") or dim not in valid or dim in out["facets"]:
             continue
         span = find_span(text, quote)
+        if span is not None:
+            span = sentence_span(text, span)
         if value not in valid[dim] or span is None:
             dropped += 1
             continue
@@ -109,6 +111,8 @@ def _verify(dims: list[dict[str, Any]], paper: dict[str, Any], entry: dict[str, 
         seen: set[tuple[int, int]] = set()
         for c in entry.get(key) or []:
             span = find_span(text, c.get("text") or "")
+            if span is not None:
+                span = sentence_span(text, span)
             if span is None:
                 dropped += 1
             elif span not in seen and len(out[key]) < cap:

@@ -38,6 +38,10 @@ Rules:
   the task or application, the data or modality, the evaluation setting), adapted to the field.
 - Values within a dimension are mutually exclusive and together cover most of the field.
 - Dimensions are independent of each other, so that combinations of values are meaningful.
+- Values split the field roughly evenly: avoid a value that nearly every paper would take
+  (if one value would cover most papers, split it or choose a different dimension).
+- Prefer dimensions whose values researchers actually combine in different ways; skip dimensions
+  that are the same for almost every paper on this topic.
 - Names are short noun phrases; value labels are short (one to four words), in plain English.
 """
 

@@ -18,7 +18,9 @@ Layout:
 | `calibration.py` | Reliability diagram and Brier/ECE for P(open). |
 | `results/` | Generated outputs (JSON and PNG). |
 | `gold/` | Annotation files, header JSON, adjudicated gold. |
-| `backtest.py`, `baselines/` | Being written. |
+| `backtest.py` | Forecasting backtest CLI: runs an episode, scores it, writes `results/<episode>/`, pools `summary.csv` / `summary.md`. |
+| `baselines/` | Baselines (`legacy`, `plain`, `linkpred`), ablation stages (`ablations.py`), leakage-control router (`leakage.py`). |
+| `episodes/*.json` | Episode definitions (topic, dimensions, window, cutoff). |
 
 ## PLAN.md §4 item by item
 
@@ -54,15 +56,54 @@ Notes:
 
 ### 2. Forecasting backtest (Hit@5, Precision@5, time-to-fill)
 
-eval/backtest.py — being written. The metrics it needs are in `metrics.py`: `hit_at_k`, `precision_at_k`, `time_to_fill`.
+An episode is a topic, dimensions, a year window and a cutoff T (`episodes/<name>.json`; three examples with T = 2022-01-01, 2023-01-01, 2024-01-01). The runner creates the project directly in the database, runs the build in-process with `until=T` (every search is date-filtered), and keeps the stages `harvest, screen, extract, coverage, detect, tribunal, confidence` (no report writing, which the backtest does not need). No server is needed.
+
+```sh
+.venv/bin/python -m eval.backtest run eval/episodes/crispr-off-target.json --dry-run      # planned requests, no calls
+.venv/bin/python -m eval.backtest run eval/episodes/crispr-off-target.json \
+    --horizon-months 24 --baselines legacy,plain,linkpred --ablations all
+.venv/bin/python -m eval.backtest summarize                                              # pools results/*/results.json
+```
+
+Ground truth: for each predicted empty cell the runner writes search queries (the prior-work check's `write_queries`), searches OpenAlex for papers dated after T up to T + horizon (default 24 months), extracts facets with the same extractor, and calls the gap filled if any paper's facets cover both cell values (`match_cell == "closes"`). The fill date is the earliest such paper's publication date. Ground truth is cached in `results/<episode>/ground_truth.json`, so re-running or adding a baseline only pays for new cells. A horizon that ends in the future is flagged `censored`.
+
+Outputs per episode, in `results/<episode>/` (`results/<episode>/leakage/` for the leakage run): `results.json` (every method with predictions and metrics), `predictions_<method>.csv` (rank, cell, P(open), verdict, studied-at-cutoff, filled, fill date, days to fill), `ground_truth.json`, `episode.json`. `summarize` writes `results/summary.csv`, `summary.md` and `reliability.csv` (pooled reliability bins).
+
+Metrics: Hit@5 and Precision@5 (a "hit" is a predicted gap that a later paper filled), median days to fill among filled top-5 gaps, and for gaps with a P(open) from the prior-work check: Brier, ECE and reliability bins, with outcome 1 = still open at the end of the horizon. Pooled rows average Hit@5 and Precision@5 over episodes and pool every checked gap for Brier and reliability.
+
+Reading the numbers: filled-later is a forecast of where research goes next, so a cell that was already studied at T is trivially "filled". The `novel` columns drop cells that were already studied at T (closed by the pre-cutoff prior-work check, or already combined by a paper on the frozen map) before taking the top 5. Report both. Only the top `--gt-top` (default 10) cells of each method and every checked gap are resolved against later papers.
 
 ### 3. Baselines
 
-eval/baselines/ — being written.
+All return a ranked list of cells and are scored by the same ground truth (`baselines/`):
+
+| Name | What it does |
+| --- | --- |
+| `legacy` | The old pipeline: top-5 abstracts for the topic (search frozen at T) -> one model call listing gaps as free text -> one call mapping each gap to a cell of the episode's dimensions. |
+| `plain` | A model with no retrieval names the 10 most promising unstudied combinations given topic and dimensions. |
+| `linkpred` | Science4Cast-style link prediction on the facet co-occurrence graph of the frozen map: Adamic-Adar over common neighbours plus length-3 path weight (two dimensions give a bipartite graph, where common neighbours alone are always zero), ties by degree product. No model calls. |
+
+Model tasks are `baseline.legacy_gaps`, `baseline.map_gaps`, `baseline.plain` (a test overrides them on the FakeProvider).
 
 ### 4. Leakage control
 
-eval/backtest.py — being written.
+`--model-cutoff` runs every pipeline and baseline model call on one open-weight model whose training data ends before T, using a dedicated `LeakageRouter` (no fallback to other providers). Ground-truth extraction still uses the normal router: it only reads papers after T. Use an episode with a cutoff after the model's training end; `llm-hallucination-detection` (T = 2024-01-01) fits Llama 3.1 8B (training data to December 2023). The run refuses a cutoff that is not after `LEAKAGE_TRAINED_UNTIL` unless `--force` is given.
+
+On a GPU machine:
+
+```sh
+pip install vllm
+vllm serve meta-llama/Llama-3.1-8B-Instruct --port 8001 --max-model-len 16384
+export LEAKAGE_PROVIDER_URL=http://localhost:8001/v1
+export LEAKAGE_MODEL=meta-llama/Llama-3.1-8B-Instruct
+export LEAKAGE_TRAINED_UNTIL=2023-12-31      # default
+# optional: LEAKAGE_API_KEY (default EMPTY), LEAKAGE_CONCURRENCY (default 8)
+.venv/bin/python -m eval.backtest run eval/episodes/llm-hallucination-detection.json \
+    --model-cutoff --baselines legacy,plain,linkpred
+.venv/bin/python -m eval.backtest summarize
+```
+
+Results land in `results/llm-hallucination-detection/leakage/` and appear in the summary with variant `leakage`; compare them with the standard run of the same episode. Cached answers are kept apart: the shared response cache key does not contain the model, so `LeakageRouter` appends `@leak:<model>` to every task name, and an answer from a newer model is never reused. The endpoint should be OpenAI-compatible and accept `response_format` (vLLM does); the provider falls back to plain JSON mode when it rejects a schema.
 
 ### 5. Calibration (reliability diagram, Brier, ECE)
 
@@ -78,15 +119,23 @@ To check the scores by hand: `metrics.brier_score`, `metrics.expected_calibratio
 
 ### 6. Ablations
 
-eval/backtest.py — being written (no prior-work check; citation-ranked instead of year-stratified sampling; LLM-opinion verdict instead of structured verdict).
+Pass `--ablations no-prior-work,citation-sampling,llm-opinion` (or `all`). No pipeline stage is edited:
+
+| Name | How |
+| --- | --- |
+| `no-prior-work` | The same gaps re-ranked by detector score alone; P(open) is the no-check value (1 minus the prior). Free: no extra build. |
+| `citation-sampling` | A second build in which the `harvest` stage is replaced by `harvest_citations` (keyword search takes the most cited papers over the whole window instead of year bands), registered in `sys.modules` for the build. |
+| `llm-opinion` | The map is copied to a new project and `tribunal_opinion` replaces `tribunal`: a model reads the candidate abstracts and says open or closed (task `ablation.opinion`), instead of matching facets. The normal confidence stage follows. |
+
+Compare Precision@5 (and the novel variant) and Brier/ECE across the rows in `summary.md`.
 
 ## Tests
 
 ```sh
-.venv/bin/pytest backend/tests/test_eval_metrics.py -q
+.venv/bin/pytest backend/tests/test_eval_metrics.py backend/tests/test_backtest.py -q
 ```
 
-The expected values in these tests are computed by hand in the comments.
+The expected values in the metrics tests are computed by hand in the comments. The backtest tests run an episode offline on the recorded corpus (cutoff 2025-06-01, because the corpus has few papers before 2024).
 
 ## Dependencies
 

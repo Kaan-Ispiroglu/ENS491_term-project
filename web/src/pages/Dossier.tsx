@@ -72,8 +72,17 @@ function Likelihood({ g }: { g: Gap }) {
       ) : (
         <>
           <p className="lk-text t-read">
-            The searches found an estimated <b>{pct(c.coverage)}</b> of the relevant literature, and papers were read correctly{' '}
-            <b>{pct(c.extraction)}</b> of the time on a hand-checked sample. Of the <b>{c.papersChecked}</b> candidate papers examined, none
+            The searches found an estimated <b>{pct(c.coverage)}</b> of the relevant literature, and papers{' '}
+            {c.extractionMeasured === false ? (
+              <>
+                are assumed to be read correctly <b>{pct(c.extraction)}</b> of the time (not yet measured on a hand-checked sample).
+              </>
+            ) : (
+              <>
+                were read correctly <b>{pct(c.extraction)}</b> of the time on a hand-checked sample.
+              </>
+            )}{' '}
+            Of the <b>{c.papersChecked}</b> candidate papers examined, none
             fills the gap.
           </p>
           <details className="lk-details">

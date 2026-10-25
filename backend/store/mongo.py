@@ -28,7 +28,7 @@ COLLECTIONS: dict[str, str] = {
     "projects": "_id=id, userId, topic, goal, window[2], status, dims[], implausible[], createdOn, builtOn?, "
     "coverage (float), coverageDetail{a, b, both, union, estimate, low, high, n, coverageLow, coverageHigh}, extraction (r), seed, demo, sinceLastVisit[], lastBuildId?",
     "papers": "_id='{projectId}:{workId}', projectId, id (OpenAlex W id), title, authors (display string), "
-    "authorList[], year, venue, citations, openAccess, doi, abstract, referencedWorks[], channels[] "
+    "authorList[], year, publicationDate, venue, citations, openAccess, doi, abstract, referencedWorks[], channels[] "
     "('A' keyword, 'B' semantic, 'S' snowball), queries[], relevant (bool|None), relevanceWhy, "
     "facets{dimId: valueId}, facetEvidence{dimId: {text, span[2]}}, claims[{text, span}], "
     "limitations[{text, span}], extractedAt?",

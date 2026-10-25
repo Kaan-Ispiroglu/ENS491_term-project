@@ -71,6 +71,8 @@ class Confidence(Model):
     coverage: float
     extraction: float
     papers_checked: int
+    # False while `extraction` is the default rather than a measured value.
+    extraction_measured: bool | None = None
 
 
 class StudySketch(Model):

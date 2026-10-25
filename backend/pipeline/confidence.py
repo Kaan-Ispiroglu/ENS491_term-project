@@ -67,6 +67,7 @@ async def run(ctx: StageContext) -> None:
                 "coverage": coverage,
                 "extraction": extraction,
                 "papersChecked": len((gap.get("tribunal") or {}).get("candidates") or []),
+                "extractionMeasured": bool(ctx.project.get("extractionMeasured")),
             }
         ctx.db.gaps.update_one(
             {"_id": gap["_id"]},

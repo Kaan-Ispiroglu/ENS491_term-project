@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { NETWORK_ERROR, openBuildEvents } from '../api/client';
+import { NETWORK_ERROR, api, openBuildEvents } from '../api/client';
 import { FieldMap } from '../components/FieldMap';
 import { Icon } from '../components/Icon';
 import { pendingView } from '../components/Pending';
@@ -289,6 +289,18 @@ function ApiBuild() {
     return close;
   }, [id, building, run]);
 
+  // A finished map: show the build's own totals (papers found, gaps checked), not the map's.
+  const ready = p?.status === 'ready';
+  useEffect(() => {
+    if (!id || !ready) return;
+    api
+      .getBuild(id)
+      .then((job) => setLive((l) => ({ ...job.counters, ...l })))
+      .catch(() => {
+        /* totals fall back to the map's own counts */
+      });
+  }, [id, ready]);
+
   const pending = pendingView(state, retry);
   if (pending) return pending;
   if (!p) return null;
@@ -317,8 +329,8 @@ function ApiBuild() {
     pOf = gapProbability;
     found = Math.max(found, p.papers.length);
     mapped = p.papers.length;
-    possible = p.gaps.length;
-    checked = p.gaps.length;
+    possible = live.gaps ?? p.gaps.length;
+    checked = live.checked ?? p.gaps.filter((g) => g.verdict !== 'unverified').length;
   } else {
     byYear = years.map((y) => live.years[String(y)] ?? 0);
     const c = live.cells;

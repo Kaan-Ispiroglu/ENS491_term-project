@@ -1,0 +1,43 @@
+{
+  "name": "llm-hallucination-detection",
+  "description": "Detecting and reducing hallucination in large language models. Literature frozen at 2024-01-01, so it can be run with an open model trained before that date (leakage control).",
+  "topic": "hallucination detection in large language models",
+  "goal": "Find unstudied combinations of method, task and evaluation.",
+  "window": [2019, 2023],
+  "cutoff": "2024-01-01",
+  "dims": [
+    {
+      "id": "method",
+      "name": "Method",
+      "values": [
+        {"id": "retrieval", "label": "Retrieval augmentation"},
+        {"id": "uncertainty", "label": "Uncertainty estimation"},
+        {"id": "self-consistency", "label": "Self-consistency sampling"},
+        {"id": "fine-tuning", "label": "Fine-tuning"},
+        {"id": "prompting", "label": "Prompting"},
+        {"id": "probing", "label": "Probing hidden states"}
+      ]
+    },
+    {
+      "id": "task",
+      "name": "Task",
+      "values": [
+        {"id": "qa", "label": "Question answering"},
+        {"id": "summarization", "label": "Summarization"},
+        {"id": "dialogue", "label": "Dialogue"},
+        {"id": "translation", "label": "Machine translation"},
+        {"id": "captioning", "label": "Image captioning"}
+      ]
+    },
+    {
+      "id": "evaluation",
+      "name": "Evaluation",
+      "values": [
+        {"id": "benchmark", "label": "Benchmark dataset"},
+        {"id": "human", "label": "Human evaluation"},
+        {"id": "nli", "label": "Entailment-based metric"},
+        {"id": "llm-judge", "label": "Model-based judge"}
+      ]
+    }
+  ]
+}

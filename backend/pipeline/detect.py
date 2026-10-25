@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import logging
 import os
 from collections import Counter, defaultdict
@@ -117,6 +118,10 @@ def find_cells(
                     if frozenset({(a["id"], va), (b["id"], vb)}) in known:
                         continue
                     density = (rows[ra] + cols[cb]) / (2 * max_nb)
+                    # Papers the cell would hold if the two dimensions were unrelated; an empty
+                    # cell is only surprising when this is well above zero.
+                    expected = rows[ra] * cols[cb] / counts.sum()
+                    surprise = 1.0 - math.exp(-expected)
                     n_nb = tot_a[va] + tot_b[vb]
                     share_nb = (rec_a[va] + rec_b[vb]) / n_nb
                     growth = min(max(share_nb / share_all if share_all > 0 else 1.0, 0.5), 1.5) / 1.5
@@ -124,7 +129,8 @@ def find_cells(
                     cells.append(
                         {
                             "dimA": a["id"], "valA": va, "dimB": b["id"], "valB": vb,
-                            "neighbour": density * growth,
+                            "neighbour": (0.7 * surprise + 0.3 * density) * growth,
+                            "expected": float(expected),
                             "factorization": float(pred[ra, cb]),
                             "density": float(density),
                             "rowCount": int(rows[ra]), "colCount": int(cols[cb]),
@@ -197,6 +203,11 @@ def cell_gap(ctx: StageContext, c: dict[str, Any]) -> dict[str, Any]:
             f"{c['rowCount']} papers use {la_l} elsewhere in the map.",
             f"{c['colCount']} papers cover {lb_l} with other {na.lower()} values.",
             f"0 of {c['pairTotal']} papers placed on both {na.lower()} and {nb.lower()} combine the two.",
+            *(
+                [f"If the two were unrelated, about {round(c['expected'])} of those papers would combine them."]
+                if c.get("expected", 0) >= 1.5
+                else []
+            ),
         ],
         "warrant": "Both neighbouring areas are active, so the empty combination is unlikely to be an accident of interest.",
         "quotes": [],

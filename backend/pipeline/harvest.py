@@ -8,17 +8,22 @@ so snowballed papers never carry those channels.
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
+import os
 from typing import Any, Awaitable, Iterable, TypeVar
 
 from backend.llm.prompts import system
 from backend.pipeline.base import StageContext
+from backend.sources.openalex import OpenAlexError
+
+log = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
 CONCURRENCY = 6
 BANDS = 3
-SNOWBALL_TOP = 20
+SNOWBALL_TOP = int(os.environ.get("SNOWBALL_TOP", "20"))
 SNOWBALL_CITED_BY = 10
 SNOWBALL_REFS_PER_PAPER = 15
 
@@ -55,6 +60,15 @@ async def gather_bounded(coros: Iterable[Awaitable[T]], limit: int = CONCURRENCY
             return await c
 
     return await asyncio.gather(*(run(c) for c in coros))
+
+
+async def _safe(coro: Awaitable[list[dict[str, Any]]]) -> list[dict[str, Any]] | None:
+    """One failed search should not end the build; None marks the failure."""
+    try:
+        return await coro
+    except OpenAlexError as e:
+        log.warning("search skipped: %s", e)
+        return None
 
 
 def _dims_text(dims: list[dict[str, Any]]) -> str:
@@ -110,6 +124,7 @@ class Harvest:
                 "authors": p["authors"],
                 "authorList": p.get("authorList", []),
                 "year": p["year"],
+                "publicationDate": p.get("publicationDate") or "",
                 "venue": p.get("venue", ""),
                 "citations": p.get("citations", 0),
                 "openAccess": p.get("openAccess", False),
@@ -177,9 +192,15 @@ async def run(ctx: StageContext) -> None:
     ):
         jobs = [(q, band) for q in queries for band in bands]
         results = await gather_bounded(
-            ctx.openalex.search(q, mode=mode, years=band, until=ctx.until, per_page=min(per_page, cap))
+            _safe(ctx.openalex.search(q, mode=mode, years=band, until=ctx.until, per_page=min(per_page, cap)))
             for q, band in jobs
         )
+        failed = sum(r is None for r in results)
+        if failed == len(results):
+            raise OpenAlexError(f"OpenAlex: every {mode} search failed")
+        if failed:
+            await ctx.log(f"{label}: {failed} of {len(results)} searches did not answer and were skipped")
+        results = [r or [] for r in results]
         for (q, _), papers in zip(jobs, results):
             for p in papers:
                 h.add(p, channel, q)
@@ -208,16 +229,16 @@ async def snowball(ctx: StageContext, h: Harvest) -> None:
         return
     before = len(h.papers)
     forward = await gather_bounded(
-        ctx.openalex.cited_by(d["id"], per_page=SNOWBALL_CITED_BY, until=ctx.until) for d in core
+        _safe(ctx.openalex.cited_by(d["id"], per_page=SNOWBALL_CITED_BY, until=ctx.until)) for d in core
     )
-    for papers in forward:
+    for papers in (f or [] for f in forward):
         for p in papers:
             h.add(p, "S")
     wanted: list[str] = []
     for d in core:
         wanted += [r for r in d["referencedWorks"] if r not in h.papers and r not in wanted][:SNOWBALL_REFS_PER_PAPER]
     if wanted:
-        for p in await ctx.openalex.works(wanted):
+        for p in await _safe(ctx.openalex.works(wanted)) or []:
             h.add(p, "S")
     h.flush()
     await ctx.count(found=len(h.papers))

@@ -34,8 +34,9 @@ export function MapView() {
 function Workspace({ p }: { p: Project }) {
   const { flags, mapCommand, visit } = useStore();
   const nav = useNavigate();
-  const [xId, setX] = useState(p.dims[0].id);
-  const [yId, setY] = useState(p.dims[1].id);
+  const [initialX, initialY] = useMemo(() => startingAxes(p), [p.id]);
+  const [xId, setX] = useState(initialX);
+  const [yId, setY] = useState(initialY);
   const [selected, setSelected] = useState<string | null>(null);
   const [hoverGap, setHoverGap] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | GapKind>('all');
@@ -333,4 +334,19 @@ function CellInspector({
       {papers.length > 12 && <p className="inspector-more">and {papers.length - 12} more</p>}
     </section>
   );
+}
+
+/** Open on the two dimensions of the best-ranked gap, so the map starts where the gaps are. */
+function startingAxes(p: Project): [string, string] {
+  const ids = new Set(p.dims.map((d) => d.id));
+  const best = [...p.gaps]
+    .filter((g) => g.verdict !== 'closed' && g.cell && Object.keys(g.cell).length === 2)
+    .sort((a, b) => rankGap(b) - rankGap(a))[0];
+  const keys = best ? Object.keys(best.cell!) : [];
+  if (keys.length === 2 && keys.every((k) => ids.has(k))) {
+    const order = p.dims.map((d) => d.id);
+    keys.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    return [keys[0], keys[1]];
+  }
+  return [p.dims[0].id, p.dims[1].id];
 }
