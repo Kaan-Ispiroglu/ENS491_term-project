@@ -150,8 +150,10 @@ export const CALIBRATION_NOTE = 'The figure will be given as a percentage once i
 
 /** What the band rests on, in plain words (mirror of band_basis in confidence.py); null while unchecked. */
 export function bandBasis(g: Gap): string | null {
-  const found = { closed: 'found a paper on both ideas together', partial: 'found work on one of the two ideas that refers to the other, but none that covers both', open: 'found none that covers both ideas or comes close' }[g.verdict as 'closed' | 'partial' | 'open'];
+  let found = { closed: 'found a paper on both ideas together', partial: 'found work on one of the two ideas that refers to the other, but none that covers both', open: 'found none that covers both ideas or comes close' }[g.verdict as 'closed' | 'partial' | 'open'];
   if (!found) return null;
+  const closing = g.verdict === 'closed' ? g.closingPapers : undefined;
+  if (closing) found = closing > 1 ? `found ${closing} papers on both ideas together` : 'found a paper on both ideas together';
   const n = g.confidence?.papersChecked;
   let out = n !== undefined ? `The prior-work check read ${n} papers and ${found}.` : `The prior-work check ${found}.`;
   if (g.expected !== undefined) out += ` By chance alone this combination would be expected to hold about ${g.expected.toFixed(1)} papers.`;

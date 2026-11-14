@@ -134,6 +134,20 @@ Pass `--ablations no-prior-work,citation-sampling,llm-opinion` (or `all`). No pi
 
 Compare Precision@5 (and the novel variant) and Brier/ECE across the rows in `summary.md`.
 
+### 7. Detection rate of the prior-work check, and map diagnostics
+
+```sh
+.venv/bin/python -m eval.sensitivity run --project <projectId> --n 30 --dry-run   # planned requests and cost, no calls
+.venv/bin/python -m eval.sensitivity run --project <projectId> --n 30 [--seed 1]  # live: costs about $1
+.venv/bin/python -m eval.diagnostics --project <projectId>                        # free, prints JSON
+```
+
+`sensitivity` (docs/IMPLEMENTATION_SPEC.md P6) takes cells of a built map that hold papers, pretends each is an unstudied combination and runs the real prior-work check on it. The map's own papers are never candidates, so the check has to find other work. Only `choice x choice` cells of usable dimensions are sampled, `n // 4` from each stratum of map-paper count (1, 2-3, 4-9, 10+; the remainder goes to the first strata, fewer where a stratum is small), with a fixed seed. Output `results/sensitivity_<projectId>.json`: one row per cell (verdict, closing papers, candidates read), per-stratum counts with the rate and its Wilson interval, and `s`: the 1-paper stratum's rate, or strata 1 and 2-3 pooled when that stratum has under 10 cells. The rate is the share of cells with verdict "closed"; "partial" and "open" are misses. Read the "open" cells of the 1-paper stratum by hand to see whether the single map paper is really alone.
+
+`diagnostics` has three pure functions (`shuffle_test`, `split_test`, `citation_recall`; METHOD_REVIEW.md section 6) that call the project's own `detect.split_by_fill` and `detect.find_cells`, so they follow the pipeline's current rules. `find_cells` reads `MIN_EXPECTED` and `MIN_CELL_PAPERS` from the environment (and `MIN_DIM_FILL` is read at import): the diagnostics use whatever is configured, and the CLI prints the values. `citation_recall` uses stored fields only, so works cited often but never harvested cannot be judged; its recall is an upper bound.
+
+Both read the project from the store file read-only, never through the app's database, with `STORE_SNAPSHOT` pointed at a temp file and `MONGODB_URI` cleared (`eval/readonly.py`); the file's hash is compared before and after and reported as `storeUnchanged`. `sensitivity` runs its checks in an in-memory scratch copy. Tests: `pytest backend/tests/test_sensitivity.py backend/tests/test_diagnostics.py`.
+
 ## Tests
 
 ```sh

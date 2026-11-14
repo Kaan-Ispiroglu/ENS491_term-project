@@ -16,6 +16,7 @@ from backend.pipeline.base import StageContext, dim_name, dim_value_label as _la
 from backend.pipeline.confidence import UNCHECKED_P
 from backend.pipeline.factorize import factorization_scores
 from backend.pipeline.recheck import ask_value
+from backend.pipeline.report import compute_rank
 
 log = logging.getLogger(__name__)
 
@@ -457,8 +458,18 @@ def limitation_gap(ctx: StageContext, g: dict[str, Any]) -> dict[str, Any]:
 async def run(ctx: StageContext) -> None:
     relevant = ctx.relevant_papers()
     dims = ctx.dims
-    existing = list(ctx.db.gaps.find({"projectId": ctx.project_id}, {"watched": 1, "dismissed": 1, "setAside": 1}))
+    existing = list(
+        ctx.db.gaps.find(
+            {"projectId": ctx.project_id},
+            {"watched": 1, "dismissed": 1, "setAside": 1, "verdict": 1, "closedBy": 1, "closingPapers": 1, "pOpenOverride": 1},
+        )
+    )
     user_state = {g["_id"]: (bool(g.get("watched")), g.get("dismissed")) for g in existing}
+    # A gap a user closed with their own paper (a finished challenge) stays closed through a rebuild.
+    answered = {c["_id"] for c in ctx.db.challenges.find({"projectId": ctx.project_id, "state": "done"}, {"_id": 1})}
+    user_closed = {
+        g["_id"]: g for g in existing if g["_id"] in answered and g.get("closedBy") and g.get("verdict") == "closed"
+    }
 
     recent_from = ctx.window[1] - 2
     usable, sparse = split_by_fill(relevant, dims)
@@ -551,6 +562,12 @@ async def run(ctx: StageContext) -> None:
         g["detectedOn"] = on
         g["rank"] = g["detectorScore"] * UNCHECKED_P * (0.5 + g["feasibility"] / 2)
         g["watched"], g["dismissed"] = user_state.get(g["id"], (False, None))
+        old = user_closed.get(g["id"])
+        if old and not g.get("setAside"):
+            g.update(verdict="closed", closedBy=old["closedBy"], pOpenOverride=old.get("pOpenOverride"), userClosed=True)
+            if old.get("closingPapers"):
+                g["closingPapers"] = old["closingPapers"]
+            g["rank"] = compute_rank(g)
 
     ctx.db.gaps.delete_many({"projectId": ctx.project_id})
     if final:

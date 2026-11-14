@@ -17,7 +17,7 @@ from typing import Any
 from backend.llm.router import get_router
 from backend.pipeline import extract as extract_mod
 from backend.pipeline import recheck, screen
-from backend.pipeline.base import StageContext, citations_as_of, dim_name, dim_value_label, now, today, tokens
+from backend.pipeline.base import StageContext, citations_as_of, dim_name, dim_value_label, find_span, now, today, tokens
 from backend.pipeline.report import compute_rank
 from backend.llm.prompts import system
 from backend.sources.openalex import OpenAlexError, get_openalex
@@ -29,7 +29,9 @@ CONCURRENCY = 3
 KEEP_CANDIDATES = 20
 SCREEN_POOL = 30  # ranked candidates screened for relevance before the best KEEP_CANDIDATES are read
 P_OPEN_CLOSED = 0.03
+CONFIRM_TOP = 5  # closing candidates confirmed per round, most cited first; the next round only if none survived
 _JARGON = re.compile(r"\b(partial(ly)?|classif\w*|verdicts?|tribunal|dossier|facets?)\b|P\(open\)", re.I)
+_QUOTED = re.compile(r"“([^”]*)”|\"([^\"]*)\"")
 _STOP = {"of", "the", "a", "an", "and", "or", "for", "in", "on", "to", "with", "by", "based"}
 
 QUERIES_SCHEMA = {
@@ -79,11 +81,26 @@ def facts_for(paper: dict[str, Any], extraction: dict[str, Any], cell: dict[str,
     for d, v in cell.items():
         ev = (extraction.get("facetEvidence") or {}).get(d) or {}
         also = (extraction.get("also") or {}).get(d) or {}
+        conf = (extraction.get("confirmed") or {}).get(d) or {}
         if extraction.get("facets", {}).get(d) == v:
-            out.append((dim_name(dims, d), dim_value_label(dims, d, v), ev.get("text", "")))
+            quote = conf.get("text") if conf.get("answer") == "does" and conf.get("value") == v else None
+            out.append((dim_name(dims, d), dim_value_label(dims, d, v), quote or ev.get("text", "")))
         elif also.get("value") == v and also.get("answer") == "does":
             out.append((dim_name(dims, d), dim_value_label(dims, d, v), also.get("text", "")))
     return out
+
+
+def invented_quote(text: str, source: str, labels: list[str]) -> bool:
+    """True if `text` quotes a passage of 12 or more characters that is not in `source`.
+
+    Shorter quoted fragments, and a quoted value label, are names and are left alone.
+    """
+    names = {lab.lower() for lab in labels}
+    for m in _QUOTED.finditer(text):
+        passage = (m.group(1) or m.group(2) or "").strip()
+        if len(passage) >= 12 and passage.lower() not in names and find_span(source, passage) is None:
+            return True
+    return False
 
 
 async def explain(
@@ -121,7 +138,10 @@ async def explain(
             schema=EXPLAIN_SCHEMA,
         )
         text = str(out.get("text", "")).strip()
-        return text if 10 <= len(text) <= 500 and not _JARGON.search(text) else template
+        source = f"{paper.get('title') or ''}\n{paper.get('abstract') or ''}"
+        if not 10 <= len(text) <= 500 or _JARGON.search(text) or invented_quote(text, source, labels):
+            return template
+        return text
     except Exception:
         return template
 
@@ -262,11 +282,14 @@ def candidate_entry(paper: dict[str, Any], extraction: dict[str, Any], match: st
         "doi": paper.get("doi", ""),
         "facets": extraction.get("facets") or {},
         **({"also": extraction["also"]} if extraction.get("also") else {}),
+        **({"confirmed": extraction["confirmed"]} if extraction.get("confirmed") else {}),
         "match": match,
     }
 
 
-def apply_verdict(gap: dict[str, Any], verdict: str, closed_by: dict | None, rebuttal: dict | None) -> dict[str, Any]:
+def apply_verdict(
+    gap: dict[str, Any], verdict: str, closed_by: dict | None, rebuttal: dict | None, closing_papers: int | None = None
+) -> dict[str, Any]:
     """Fields to $set and $unset on the gap for a verdict; also refreshes its rank."""
     sets: dict[str, Any] = {"verdict": verdict}
     unsets: dict[str, str] = {}
@@ -277,8 +300,13 @@ def apply_verdict(gap: dict[str, Any], verdict: str, closed_by: dict | None, reb
             unsets[name] = ""
     if verdict == "closed":
         sets["pOpenOverride"] = P_OPEN_CLOSED
+        if closing_papers:
+            sets["closingPapers"] = closing_papers
+        else:
+            unsets["closingPapers"] = ""
     else:
         unsets["pOpenOverride"] = ""
+        unsets["closingPapers"] = ""
     sets["rank"] = compute_rank({**{k: v for k, v in gap.items() if k not in unsets}, **sets})
     return {"$set": sets, **({"$unset": unsets} if unsets else {})}
 
@@ -294,6 +322,7 @@ def store_candidates(db: Any, project_id: str, gap_id: str, papers: list[tuple[d
                     "facets": extraction.get("facets") or {},
                     "facetEvidence": extraction.get("facetEvidence") or {},
                     **({"also": extraction["also"]} if extraction.get("also") else {}),
+                    **({"confirmed": extraction["confirmed"]} if extraction.get("confirmed") else {}),
                 },
                 "$addToSet": {"gapIds": gap_id},
             },
@@ -312,11 +341,28 @@ async def judge(
     """Match every candidate and decide the verdict, with a written reason for the deciding paper.
 
     A candidate that covers one value is asked directly about the other (second look) before it is
-    counted as covering only one.
+    counted as covering only one. A candidate that would close is then asked directly about the side
+    the extraction assigned as well, and closes only if both answers are "does" with an exact quote.
+    At most CONFIRM_TOP such candidates (most cited first) are confirmed per round; the next round
+    only runs if none survived, so the verdict cannot flip to open because of the cap.
+    `closing` counts the confirmed closing papers, `unfinished` is True when every confirmation
+    question failed (the answer is then unknown, not "open").
     """
     labels = cell_labels(dims, cell)
     extractions = [dict(e) for e in extractions]  # the second look adds to them; the shared cache stays clean
-    kinds = await recheck.read_and_match(llm, dims, cell, papers, extractions, topic)
+    await recheck.read_and_match(llm, dims, cell, papers, extractions, topic)
+    order = sorted(
+        (i for i, e in enumerate(extractions) if recheck.match_kind(e, cell) == "closes"),
+        key=lambda i: -(papers[i].get("citations") or 0),
+    )
+    asked = failed = 0
+    for start in range(0, len(order), CONFIRM_TOP):
+        chunk = order[start : start + CONFIRM_TOP]
+        a, f = await recheck.confirm_closers(llm, dims, cell, papers, extractions, topic, chunk)
+        asked, failed = asked + a, failed + f
+        if any(recheck.match_kind(extractions[i], cell, strict=True) == "closes" for i in chunk):
+            break
+    kinds = [recheck.match_kind(e, cell, strict=True) for e in extractions]
     rows = list(zip(papers, extractions, kinds))
     verdict, best = "open", None
     for kind, name in (("closes", "closed"), ("partial", "partial")):
@@ -329,7 +375,10 @@ async def judge(
         paper, extraction, kind = best
         why = await explain(llm, kind, paper, facts_for(paper, extraction, cell, dims), labels)
         prior = prior_work(paper, why)
-    return {"verdict": verdict, "prior": prior, "rows": rows, "best": best}
+    return {
+        "verdict": verdict, "prior": prior, "rows": rows, "best": best,
+        "closing": sum(k == "closes" for k in kinds), "unfinished": asked > 0 and failed == asked and verdict != "closed",
+    }
 
 
 async def extract_cached(ctx: StageContext, cache: dict[str, dict], papers: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -349,6 +398,8 @@ async def check_gap(ctx: StageContext, gap: dict[str, Any], map_papers: list[dic
     extractions = await extract_cached(ctx, cache, papers)
     res = await judge(ctx.llm, ctx.dims, cell, papers, extractions, ctx.project["topic"])
     verdict, prior, rows = res["verdict"], res["prior"], res["rows"]
+    if res["unfinished"]:
+        raise RuntimeError("every confirmation question failed")  # the gap stays unchecked
     ctx.db.gaps.update_one(
         {"_id": gap["_id"]},
         {
@@ -357,6 +408,7 @@ async def check_gap(ctx: StageContext, gap: dict[str, Any], map_papers: list[dic
                     "queries": queries,
                     "candidates": [candidate_entry(p, e, m) for p, e, m in rows],
                     "checkedAt": now().isoformat(),
+                    **({"closingPapers": res["closing"]} if verdict == "closed" else {}),
                 }
             }
         },
@@ -364,7 +416,7 @@ async def check_gap(ctx: StageContext, gap: dict[str, Any], map_papers: list[dic
     store_candidates(ctx.db, ctx.project_id, gap["_id"], rows)
     closed_by = prior if verdict == "closed" else None
     rebuttal = prior if verdict == "partial" else None
-    ctx.db.gaps.update_one({"_id": gap["_id"]}, apply_verdict(gap, verdict, closed_by, rebuttal))
+    ctx.db.gaps.update_one({"_id": gap["_id"]}, apply_verdict(gap, verdict, closed_by, rebuttal, res["closing"]))
     if verdict == "closed":
         return f"already studied by {res['best'][0].get('authors')} ({res['best'][0].get('year')})"
     return "partly open" if verdict == "partial" else "still open"
@@ -374,7 +426,7 @@ async def run(ctx: StageContext) -> None:
     gaps = [
         g
         for g in ctx.db.gaps.find({"projectId": ctx.project_id, "kind": "empty-cell"})
-        if len(g.get("cell") or {}) == 2 and g.get("dismissed") is None and not g.get("setAside")
+        if len(g.get("cell") or {}) == 2 and g.get("dismissed") is None and not g.get("setAside") and not g.get("userClosed")
     ]
     gaps.sort(key=lambda g: -(g.get("detectorScore") or 0))
     gaps = gaps[: ctx.settings.tribunal_top_k]
@@ -427,12 +479,12 @@ async def check_challenge(project: dict[str, Any], gap: dict[str, Any], doi: str
     else:
         llm = get_router()
         extraction = (await extract_mod.extract_papers(llm, dims, [paper], project["topic"]))[0]
-        kind = (await recheck.read_and_match(llm, dims, cell, [paper], [extraction], project["topic"]))[0]
+        kind = (await recheck.read_and_match(llm, dims, cell, [paper], [extraction], project["topic"], confirm=True))[0]
         facts = facts_for(paper, extraction, cell, dims)
         if kind == "closes":
             why = await explain(llm, kind, paper, facts, cell_labels(dims, cell))
             prior = prior_work(paper, why)
-            db.gaps.update_one({"_id": gap_id}, apply_verdict(gap, "closed", prior, None))
+            db.gaps.update_one({"_id": gap_id}, apply_verdict(gap, "closed", prior, None, 1))
             store_candidates(db, project["_id"], gap_id, [(paper, extraction, kind)])
             result.update(outcome="closes", priorWork=prior, text=f"We read the paper you named. {why} The gap is now marked as already addressed.")
         elif kind == "partial":

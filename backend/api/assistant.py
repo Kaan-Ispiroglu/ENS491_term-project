@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from backend.api.auth import current_user
 from backend.llm.prompts import system
 from backend.llm.router import LLMError, get_router
+from backend.pipeline.base import find_span
 from backend.pipeline.assistant_context import Context, build_context
 from backend.store.models import AssistantRequest, Question, Reply, ReplyAction, dump
 from backend.store.mongo import get_db
@@ -89,9 +90,21 @@ def _sentences(line: str) -> list[str]:
     return [s.strip() for s in out if s.strip()]
 
 
-def clean_text(text: str, n_sources: int) -> tuple[str, list[int]]:
-    """Drop sentences citing unknown sources, and uncited sentences that state a number;
-    renumber the rest by first use.
+_QUOTED = re.compile(r"“([^”]*)”|\"([^\"]*)\"")
+
+
+def _invented_quote(sentence: str, context: str) -> bool:
+    """A quoted passage of 12 or more characters that is not in the context (shorter ones are names)."""
+    return any(
+        len(passage := (m.group(1) or m.group(2) or "").strip()) >= 12 and find_span(context, passage) is None
+        for m in _QUOTED.finditer(sentence)
+    )
+
+
+def clean_text(text: str, n_sources: int, context: str | None = None) -> tuple[str, list[int]]:
+    """Drop sentences citing unknown sources, uncited sentences that state a number, and (when the
+    context is given) sentences that quote a passage the context does not contain; renumber the rest
+    by first use.
 
     Returns the new text and the old source numbers in new order (new n = index + 1).
     """
@@ -108,6 +121,8 @@ def clean_text(text: str, n_sources: int) -> tuple[str, list[int]]:
                     continue
                 # Counts, percentages and years are claims; without a source they go.
                 if not nums and re.search(r"\d", _MARK.sub("", s)):
+                    continue
+                if context is not None and _invented_quote(s, context):
                     continue
                 kept.append(s)
             if not kept:
@@ -280,7 +295,7 @@ async def assistant(body: AssistantRequest, user: str = Depends(current_user)) -
 
     suggestions = clean_suggestions(out.get("suggestions"), body.question, default_suggestions(ctx, body.gap_id))
     ask = clarifying_question(out.get("clarify"), ctx)
-    text, order = clean_text(str(out.get("text", "")), len(ctx.sources))
+    text, order = clean_text(str(out.get("text", "")), len(ctx.sources), ctx.text)
     if not text and ask:
         text = "I need a little more detail to answer that."
     if not text:

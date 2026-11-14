@@ -65,7 +65,7 @@ async def check_gap(db: Database, project: dict[str, Any], gap: dict[str, Any]) 
         dims, cell = project["dims"], gap["cell"]
         labels = cell_labels(dims, cell)
         extractions = await extract_mod.extract_papers(llm, dims, papers, project["topic"])
-        kinds = await recheck.read_and_match(llm, dims, cell, papers, extractions, project["topic"])
+        kinds = await recheck.read_and_match(llm, dims, cell, papers, extractions, project["topic"], confirm=True)
         rows = list(zip(papers, extractions, kinds))
         store_candidates(db, project["_id"], gap["_id"], [r for r in rows if r[2] != "none"])
         seen += [p["id"] for p in papers]
@@ -74,7 +74,7 @@ async def check_gap(db: Database, project: dict[str, Any], gap: dict[str, Any]) 
         if closers and gap.get("verdict") != "closed":
             paper, e, _ = max(closers, key=lambda r: r[0].get("citations") or 0)
             why = await explain(llm, "closes", paper, facts_for(paper, e, cell, dims), labels)
-            db.gaps.update_one({"_id": gap["_id"]}, apply_verdict(gap, "closed", prior_work(paper, why), None))
+            db.gaps.update_one({"_id": gap["_id"]}, apply_verdict(gap, "closed", prior_work(paper, why), None, len(closers)))
             events.append(
                 {"kind": "closed", "text": f"{paper['authors']} ({paper['year']}) now cover “{labels[0]} × {labels[1]}”. {why}"}
             )

@@ -75,6 +75,9 @@ def band_basis(gap: dict[str, Any]) -> str | None:
     found = _FOUND.get(gap.get("verdict", "unverified"))
     if found is None:
         return None
+    n_close = gap.get("closingPapers")
+    if gap.get("verdict") == "closed" and n_close:
+        found = f"found {n_close} papers on both ideas together" if n_close > 1 else "found a paper on both ideas together"
     n = (gap.get("confidence") or {}).get("papersChecked")
     out = f"The prior-work check read {n} papers and {found}." if n is not None else f"The prior-work check {found}."
     if gap.get("expected") is not None:

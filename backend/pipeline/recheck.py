@@ -12,10 +12,16 @@ CONTRACT:
   async def ask_value(llm, dims, dim_id, value_id, papers, topic) -> list[dict | None]
     One entry per paper: {"answer": "does" | "mentions", "text", "span"} or None
     ("no", no verified quote, or the call failed).
-  async def read_and_match(llm, dims, cell, papers, extractions, topic) -> list[str]
+  async def read_and_match(llm, dims, cell, papers, extractions, topic, confirm=False) -> list[str]
     'closes' | 'partial' | 'none' per paper. Adds extraction["also"][dimId] =
-    {"value", "answer", "text", "span"} for values found by the second look.
-  def covers(extraction, dim_id, value_id) -> bool
+    {"value", "answer", "text", "span"} for values found by the second look. With
+    confirm=True a paper closes only if both values pass the direct question: the answers
+    for sides the extraction assigned are stored in extraction["confirmed"][dimId] =
+    {"value", "answer": "does" | "mentions" | "no" | "unknown", ["text", "span"]}.
+  async def confirm_closers(llm, dims, cell, papers, extractions, topic, idx) -> tuple[int, int]
+    Asks the direct question for the assigned sides of the papers at `idx`; returns
+    (questions asked, questions that failed).
+  def covers(extraction, dim_id, value_id, strict=False) -> bool
 """
 
 from __future__ import annotations
@@ -88,7 +94,7 @@ def _prompt(dims: list[dict[str, Any]], dim_id: str, value_id: str, papers: list
     return "\n".join(lines)
 
 
-async def _ask_batch(llm, dims, dim_id, value_id, batch, topic) -> list[dict[str, Any] | None]:
+async def _ask_batch(llm, dims, dim_id, value_id, batch, topic, start=0, failed=None) -> list[dict[str, Any] | None]:
     try:
         res = await llm.json(
             task="recheck.value",
@@ -98,6 +104,8 @@ async def _ask_batch(llm, dims, dim_id, value_id, batch, topic) -> list[dict[str
         )
     except Exception as e:
         log.warning("second-look call failed: %s", e)
+        if failed is not None:
+            failed.update(range(start, start + len(batch)))
         return [None] * len(batch)
     out: list[dict[str, Any] | None] = [None] * len(batch)
     for entry in (res or {}).get("papers") or []:
@@ -114,8 +122,10 @@ async def _ask_batch(llm, dims, dim_id, value_id, batch, topic) -> list[dict[str
 
 
 async def ask_value(
-    llm, dims: list[dict[str, Any]], dim_id: str, value_id: str, papers: list[dict[str, Any]], topic: str
+    llm, dims: list[dict[str, Any]], dim_id: str, value_id: str, papers: list[dict[str, Any]], topic: str,
+    failed: set[int] | None = None,
 ) -> list[dict[str, Any] | None]:
+    """`failed`, if given, receives the positions of papers whose call failed (as opposed to answered "no")."""
     papers = list(papers)
     if not papers:
         return []
@@ -123,39 +133,89 @@ async def ask_value(
 
     async def work(start: int) -> list[dict[str, Any] | None]:
         async with sem:
-            return await _ask_batch(llm, dims, dim_id, value_id, papers[start : start + BATCH_SIZE], topic)
+            return await _ask_batch(llm, dims, dim_id, value_id, papers[start : start + BATCH_SIZE], topic, start, failed)
 
     parts = await asyncio.gather(*(work(s) for s in range(0, len(papers), BATCH_SIZE)))
     return [x for part in parts for x in part]
 
 
-def covers(extraction: dict[str, Any], dim_id: str, value_id: str) -> bool:
-    """The paper has the value: assigned by the extraction, or found by the second look as its own work."""
+def covers(extraction: dict[str, Any], dim_id: str, value_id: str, strict: bool = False) -> bool:
+    """The paper has the value: assigned by the extraction, or found by the second look as its own work.
+
+    In strict mode an assigned value only counts once the direct question confirmed it with "does".
+    """
     if (extraction.get("facets") or {}).get(dim_id) == value_id:
-        return True
+        if not strict:
+            return True
+        conf = (extraction.get("confirmed") or {}).get(dim_id) or {}
+        if conf.get("value") == value_id and conf.get("answer") == "does":
+            return True
     also = (extraction.get("also") or {}).get(dim_id) or {}
     return also.get("value") == value_id and also.get("answer") == "does"
 
 
-def match_kind(extraction: dict[str, Any], cell: dict[str, str]) -> str:
+def _refers_to(extraction: dict[str, Any], dim_id: str, value_id: str) -> bool:
+    """The second look or the confirmation found the value only mentioned."""
+    for key in ("also", "confirmed"):
+        a = (extraction.get(key) or {}).get(dim_id) or {}
+        if a.get("value") == value_id and a.get("answer") == "mentions":
+            return True
+    return False
+
+
+def match_kind(extraction: dict[str, Any], cell: dict[str, str], strict: bool = False) -> str:
     """'closes' if the paper covers both values; 'partial' if it covers one and refers to the other."""
     (d1, v1), (d2, v2) = list(cell.items())
-    c1, c2 = covers(extraction, d1, v1), covers(extraction, d2, v2)
+    if strict and match_kind(extraction, cell) != "closes":
+        return match_kind(extraction, cell)  # only a would-be closer needs confirming
+    c1, c2 = covers(extraction, d1, v1, strict), covers(extraction, d2, v2, strict)
     if c1 and c2:
         return "closes"
     if c1 != c2:
         d, v = (d2, v2) if c1 else (d1, v1)
-        also = (extraction.get("also") or {}).get(d) or {}
-        if also.get("value") == v and also.get("answer") == "mentions":
+        if _refers_to(extraction, d, v):
             return "partial"
     return "none"
 
 
+async def confirm_closers(
+    llm, dims: list[dict[str, Any]], cell: dict[str, str], papers: list[dict[str, Any]],
+    extractions: list[dict[str, Any]], topic: str, idx: list[int],
+) -> tuple[int, int]:
+    """Ask the direct question for each side the extraction assigned, for the papers at `idx`.
+
+    Batched per (dimension, value) across papers. Returns (questions asked, questions that failed);
+    a failed question is stored as "unknown" and does not confirm.
+    """
+    asked = failed_n = 0
+    for d, v in cell.items():
+        rows = [i for i in idx if (extractions[i].get("facets") or {}).get(d) == v and not covers(extractions[i], d, v, strict=True)]
+        if not rows:
+            continue
+        failed: set[int] = set()
+        answers = await ask_value(llm, dims, d, v, [papers[i] for i in rows], topic, failed=failed)
+        for pos, (i, a) in enumerate(zip(rows, answers)):
+            asked += 1
+            if a:
+                entry = {"value": v, **a}
+            elif pos in failed:
+                failed_n += 1
+                entry = {"value": v, "answer": "unknown"}
+            else:
+                entry = {"value": v, "answer": "no"}
+            extractions[i].setdefault("confirmed", {})[d] = entry
+    return asked, failed_n
+
+
 async def read_and_match(
     llm, dims: list[dict[str, Any]], cell: dict[str, str], papers: list[dict[str, Any]],
-    extractions: list[dict[str, Any]], topic: str,
+    extractions: list[dict[str, Any]], topic: str, confirm: bool = False,
 ) -> list[str]:
-    """Match every paper against the cell, asking about the missing value where a paper has exactly one."""
+    """Match every paper against the cell, asking about the missing value where a paper has exactly one.
+
+    With `confirm`, a paper that would close is asked about the sides the extraction assigned too and
+    closes only if both pass (strict matching).
+    """
     (d1, v1), (d2, v2) = list(cell.items())
     todo: dict[tuple[str, str], list[int]] = {}
     for i, e in enumerate(extractions):
@@ -169,4 +229,7 @@ async def read_and_match(
         for i, a in zip(idx, answers):
             if a:
                 extractions[i].setdefault("also", {})[d] = {"value": v, **a}
-    return [match_kind(e, cell) for e in extractions]
+    if confirm:
+        closers = [i for i, e in enumerate(extractions) if match_kind(e, cell) == "closes"]
+        await confirm_closers(llm, dims, cell, papers, extractions, topic, closers)
+    return [match_kind(e, cell, strict=confirm) for e in extractions]

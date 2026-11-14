@@ -259,7 +259,7 @@ class GroundTruth:
             # Same matching as the prior-work check, second look included, so a later paper that
             # states both ideas is not missed because the extraction assigned only one value.
             extractions = [dict(e) for e in extractions]
-            kinds = await recheck.read_and_match(self.llm, self.ep.dims, cell, ranked, extractions, self.ep.topic)
+            kinds = await recheck.read_and_match(self.llm, self.ep.dims, cell, ranked, extractions, self.ep.topic, confirm=True)
             closing = [p for p, k in zip(ranked, kinds) if k == "closes"]
         dates = sorted(self._date(p) for p in closing)
         self.status[key] = {
@@ -599,9 +599,9 @@ def plan(ep: Episode, horizon_months: int, baselines: list[str], ablations: list
     map_llm = math.ceil(found / 20) + math.ceil(relevant / 10)
     # Detection also reads again the papers that state one value of a candidate combination
     # (about 225 questions, 8 per call, on a 277-paper map). The prior-work check screens its
-    # candidates (2 calls per gap) and asks half-matching ones about the other value (about 2).
+    # candidates (2 calls per gap) asks half-matching ones about the other value (about 2) and confirms the assigned side of closing ones (2).
     detect_llm = 1 + math.ceil(relevant * 0.5 / 100) + math.ceil(relevant * 0.8 / 8)
-    check_oa, check_llm = top * (5 * 2 + 6), top * 8
+    check_oa, check_llm = top * (5 * 2 + 6), top * (8 + 2)
     build = {"openalex": harvest_oa + check_oa, "llm": harvest_llm + map_llm + detect_llm + check_llm}
     parts = {"pipeline build": dict(build)}
     for name in ablations:
@@ -614,7 +614,7 @@ def plan(ep: Episode, horizon_months: int, baselines: list[str], ablations: list
     for name in baselines:
         parts[f"baseline {name}"] = {"openalex": {"legacy": 1}.get(name, 0), "llm": {"legacy": 2, "plain": 1}.get(name, 0)}
     cells = (1 + len(baselines) + len([a for a in ablations if a != "no-prior-work"])) * gt_top
-    parts["ground truth"] = {"openalex": cells * 10, "llm": cells * 5}
+    parts["ground truth"] = {"openalex": cells * 10, "llm": cells * (5 + 2)}
     total = {k: sum(p[k] for p in parts.values()) for k in ("openalex", "llm")}
     return {
         "episode": ep.name, "cutoff": ep.cutoff.isoformat(),

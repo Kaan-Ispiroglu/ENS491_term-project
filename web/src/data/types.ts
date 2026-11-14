@@ -91,6 +91,8 @@ export interface Gap {
   quotes: Quote[];
   rebuttal?: PriorWork;
   closedBy?: PriorWork;
+  /** Papers that passed the check on both values and close the gap (verdict closed only). */
+  closingPapers?: number;
   question: string;
   study: StudySketch;
   detectedOn: string;

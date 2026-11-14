@@ -102,6 +102,8 @@ class Gap(Model):
     quotes: list[Quote]
     rebuttal: PriorWork | None = None
     closed_by: PriorWork | None = None
+    # Papers that passed the two-sided check and close the gap (verdict "closed" only).
+    closing_papers: int | None = None
     question: str
     study: StudySketch
     detected_on: str
