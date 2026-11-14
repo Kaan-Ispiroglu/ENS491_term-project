@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { FieldMap, cellRef } from '../components/FieldMap';
 import { Icon } from '../components/Icon';
 import { KIND_LABEL, KindGlyph, VerdictStamp, pct } from '../components/Marks';
-import { cellKey, countCells, gapProbability } from '../data/generate';
+import { BAND_LABEL, bandBasis, bandLabel, cellKey, countCells, gapBand } from '../data/generate';
 import { pendingView } from '../components/Pending';
 import { QuestionCard } from '../components/QuestionCard';
 import { QuickReplies } from '../components/QuickReplies';
@@ -31,11 +31,12 @@ const NOT_INTERESTING: Question = {
 };
 
 function Likelihood({ g }: { g: Gap }) {
-  const p = gapProbability(g);
-  if (g.verdict === 'unverified' || !g.confidence || p === null) {
+  const band = gapBand(g);
+  const basis = bandBasis(g);
+  if (!band || !basis) {
     return (
       <div className="likelihood">
-        <h2 className="t-label">How likely is it still open?</h2>
+        <h2 className="t-label">Is it still open?</h2>
         <p className="lk-empty">
           Not checked yet. This gap ranked below the ten that were checked against the literature, so nobody has looked for papers that
           might already fill it.
@@ -43,53 +44,13 @@ function Likelihood({ g }: { g: Gap }) {
       </div>
     );
   }
-  const c = g.confidence;
   return (
     <div className="likelihood">
-      <h2 className="t-label">How likely is it still open?</h2>
+      <h2 className="t-label">Is it still open?</h2>
       <p className="lk-figure">
-        <span className="lk-num t-data">{pct(p)}</span>
-        <span className="lk-word">{g.closedBy ? 'already addressed' : p > 0.75 ? 'likely open' : p > 0.5 ? 'probably open' : 'uncertain'}</span>
+        <span className="lk-word">{BAND_LABEL[band]}</span>
       </p>
-      <div className="lk-scale" aria-hidden>
-        <span className="lk-fill" style={{ width: pct(p) }} />
-        <span className="lk-tick" style={{ left: '50%' }} />
-        <span className="lk-tick" style={{ left: '75%' }} />
-      </div>
-      <div className="lk-scale-labels" aria-hidden>
-        <span>0%</span>
-        <span>50%</span>
-        <span>100%</span>
-      </div>
-      {g.closedBy ? (
-        <p className="lk-text">A published paper fills this gap, so the estimate no longer applies.</p>
-      ) : (
-        <>
-          <p className="lk-text t-read">
-            The searches found an estimated <b>{pct(c.coverage)}</b> of the relevant literature, and papers{' '}
-            {c.extractionMeasured === false ? (
-              <>
-                are assumed to be read correctly <b>{pct(c.extraction)}</b> of the time (not yet measured on a hand-checked sample).
-              </>
-            ) : (
-              <>
-                were read correctly <b>{pct(c.extraction)}</b> of the time on a hand-checked sample.
-              </>
-            )}{' '}
-            Of the <b>{c.papersChecked}</b> candidate papers examined, none
-            fills the gap.
-          </p>
-          <details className="lk-details">
-            <summary>How this is calculated</summary>
-            <p>
-              The chance that a filling paper would have been caught is coverage × reading accuracy ={' '}
-              <span className="t-data">{(c.coverage * c.extraction).toFixed(2)}</span>. With a prior of{' '}
-              <span className="t-data">{c.prior.toFixed(2)}</span> that gaps of this kind are already filled, Bayes’ rule gives
-            </p>
-            <p className="lk-formula">P(open) = (1 − π) / ((1 − π) + π (1 − d))</p>
-          </details>
-        </>
-      )}
+      <p className="lk-text t-read">{basis}</p>
     </div>
   );
 }
@@ -123,7 +84,6 @@ export function Dossier() {
   const dismissed = flags.dismissed[g.id];
   const challenge = flags.challenges[g.id];
   const events = p.events.filter((e) => e.gapId === g.id);
-  const prob = gapProbability(g);
   const { refs, closedBy: closedRef, quotes: quoteRefs, rebuttal: rebuttalRef } = references(g);
   const showStudy = g.verdict !== 'closed' && g.verdict !== 'unverified';
   let section = 0;
@@ -161,8 +121,8 @@ export function Dossier() {
             <span className="abstract-label">Abstract.</span> {g.claim}{' '}
             {g.closedBy
               ? 'A paper published since the map was built now addresses it.'
-              : prob !== null
-                ? `After searching for papers that already address it, we estimate a ${pct(prob)} chance that it is still open.`
+              : g.verdict !== 'unverified'
+                ? `After searching for papers that already address it: ${bandLabel(g).toLowerCase()}.`
                 : 'It has not been checked against the literature yet.'}
           </p>
           <div className="abstract-foot">
@@ -313,7 +273,7 @@ export function Dossier() {
                   yDim={where.yDim}
                   counts={where.counts}
                   gapsByCell={new Map([[where.key, g]])}
-                  pOf={gapProbability}
+                  bandOf={gapBand}
                   selected={where.key}
                   compact
                   animate={false}

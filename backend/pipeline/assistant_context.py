@@ -11,6 +11,7 @@ from typing import Any
 
 from pymongo.database import Database
 
+from backend.pipeline.confidence import band_basis, band_label
 from backend.pipeline.base import cite_label, dim_name, dim_value_label, tokens
 
 MAX_PAPERS = 12
@@ -31,22 +32,6 @@ class Context:
     source_gap: dict[int, str] = field(default_factory=dict)  # source number -> gap id
     project: dict[str, Any] | None = None
     gaps: list[dict[str, Any]] = field(default_factory=list)
-
-
-def p_open(g: dict[str, Any]) -> float | None:
-    """Likelihood a gap is still open: the stored override, else from its confidence figures."""
-    if g.get("pOpenOverride") is not None:
-        return float(g["pOpenOverride"])
-    c = g.get("confidence")
-    if not c:
-        return None
-    d = c["coverage"] * c["extraction"]
-    den = 1 - c["prior"] + c["prior"] * (1 - d)
-    return (1 - c["prior"]) / den if den else None
-
-
-def _pct(v: float | None) -> str:
-    return "not checked yet" if v is None else f"{round(v * 100)}%"
 
 
 class _Builder:
@@ -97,7 +82,7 @@ def build_context(db: Database, user: str, question: str, project_id: str | None
         for g in top:
             n = b.add(f"Gap: {g['title']}", f"/p/{project_id}/gaps/{g['_id']}", g["_id"])
             b.line(f"[{n}] id={g['_id']} | {g['title']} | kind: {GAP_KIND_WORDS.get(g['kind'], g['kind'])} | "
-                   f"verdict: {g['verdict']} | likely still open: {_pct(p_open(g))} | {g.get('claim', '')}")
+                   f"verdict: {g['verdict']} | how open it still looks: {band_label(g)} | {g.get('claim', '')}")
     if focus:
         _gap_detail(b, focus, project_id)
 
@@ -161,9 +146,9 @@ def _gap_detail(b: _Builder, g: dict[str, Any], project_id: str) -> None:
         if w:
             qn = b.add(f"{w['authors']} ({w['year']}). {w['paper']}.")
             b.line(f"[{qn}] {word}: {w['why']}")
-    c = g.get("confidence")
-    if c:
-        b.line(f"The check read {c['papersChecked']} candidate papers; searches found about {_pct(c['coverage'])} of the relevant literature.")
+    basis = band_basis(g)
+    if basis:
+        b.line(f"{band_label(g)}. {basis}")
     if g.get("question"):
         b.line(f"Research question: {g['question']}")
 

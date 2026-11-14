@@ -140,7 +140,7 @@ export function NewProject() {
           </li>
           <li>
             <strong>Every gap is tested.</strong>
-            <span>We search for papers that already fill each gap. Those that survive come with an estimate of how likely they are to be open.</span>
+            <span>We search for papers that already fill each gap. Those that survive are marked as likely still open, uncertain or probably already studied.</span>
           </li>
         </ol>
       </aside>

@@ -91,6 +91,8 @@ class Gap(Model):
     verdict: Verdict
     confidence: Confidence | None = None
     p_open_override: float | None = None
+    # Papers the combination would hold by chance (unstudied-combination gaps only).
+    expected: float | None = None
     detector_score: float
     feasibility: float
     grounds: list[str]

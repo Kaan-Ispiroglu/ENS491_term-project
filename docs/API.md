@@ -37,6 +37,8 @@ Each event is `id: <seq>`, `event: <type>`, `data: <json>`. The stream replays e
 
 ## Gaps
 
+`Gap.expected?` (number) is how many papers an unstudied combination would hold by chance, written by the gap detection stage on `empty-cell` gaps; a missing value counts as 0. The interface shows no percentage for how likely a gap is still open. It shows a band computed from `verdict` and `expected` (`gap_band` in `backend/pipeline/confidence.py`, `gapBand` in `web/src/data/generate.ts`): `closed` gives "Probably already studied"; `partial` gives "Uncertain"; `open` gives "Likely still open" when `expected` is at least 3, otherwise "Uncertain"; `unverified` has no band ("Not checked yet"). `confidence` and `pOpenOverride` stay on the gap and still drive ranking, with a `partial` verdict ranking at half the open value, but are not shown.
+
 | Method & path | Body | Returns |
 | --- | --- | --- |
 | `GET /api/projects/{id}/gaps` | | `Gap[]`, ranked |

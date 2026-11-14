@@ -126,7 +126,7 @@ await ask('what is the weather in Istanbul?');
 await shot('5-assistant-map');
 await page.goto(BASE + '/p/hallucination-detection/gaps/h1');
 await page.click('.as-launch');
-await ask('What does the percentage mean?');
+await ask('What does the likelihood label mean?');
 await ask('Has anyone done this already?');
 await shot('6-assistant-gap');
 

@@ -58,4 +58,45 @@ def test_run_sets_confidence_only_for_checked(db):
     assert "confidence" not in b and b["rank"] == pytest.approx(0.5 * 0.2 * 0.75)
     assert c["pOpenOverride"] == 0.08 and c["confidence"]["prior"] == 0.4
     assert c["rank"] == pytest.approx(0.5 * 0.08 * 0.75)
-    assert any("how likely" in d["text"] for t, d in events if t == "log")
+    assert any("how open" in d["text"] for t, d in events if t == "log")
+
+
+@pytest.mark.parametrize(
+    "gap,band",
+    [
+        ({"verdict": "closed"}, "unlikely"),
+        ({"verdict": "partial"}, "uncertain"),
+        ({"verdict": "open", "expected": 3}, "likely"),
+        ({"verdict": "open", "expected": 4.6}, "likely"),
+        ({"verdict": "open", "expected": 2.9}, "uncertain"),
+        ({"verdict": "open"}, "uncertain"),
+        ({"verdict": "unverified", "kind": "empty-cell", "expected": 9}, None),
+        ({"verdict": "unverified", "kind": "persistent"}, None),
+        ({"kind": "empty-cell"}, None),
+    ],
+)
+def test_gap_band(gap, band):
+    assert confidence.gap_band(gap) == band
+
+
+def test_partial_halves_probability_and_closed_override_holds():
+    conf = {"prior": 0.5, "coverage": 0.8, "extraction": 0.9, "papersChecked": 5}
+    full = confidence.gap_probability({"verdict": "open", "confidence": conf})
+    assert full == pytest.approx(confidence.p_open(0.5, 0.8, 0.9))
+    assert confidence.gap_probability({"verdict": "partial", "confidence": conf}) == pytest.approx(full / 2)
+    assert confidence.gap_probability({"verdict": "closed", "pOpenOverride": 0.03, "confidence": conf}) == 0.03
+    assert confidence.gap_probability({"verdict": "unverified"}) is None
+
+
+def test_run_default_extraction_is_the_configured_one(db):
+    from backend.config import get_settings
+
+    db.gaps.insert_one({"_id": "a", "projectId": "p", "kind": "empty-cell", "verdict": "open", "detectorScore": 0.5,
+                        "feasibility": 0.5, "tribunal": {"checkedAt": "x", "candidates": []}})
+
+    async def emit(t, d):
+        pass
+
+    ctx = StageContext(project={"_id": "p", "dims": []}, db=db, llm=None, openalex=None, settings=None, emit=emit)  # type: ignore[arg-type]
+    asyncio.run(confidence.run(ctx))
+    assert db.gaps.find_one({"_id": "a"})["confidence"]["extraction"] == get_settings().default_extraction_accuracy

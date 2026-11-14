@@ -64,6 +64,8 @@ export interface StudySketch {
   metric: string;
 }
 
+export type GapBand = 'likely' | 'uncertain' | 'unlikely';
+
 export interface Gap {
   id: string;
   kind: GapKind;
@@ -75,6 +77,8 @@ export interface Gap {
   confidence?: Confidence;
   /** Set when a closing paper overrides the formula. */
   pOpenOverride?: number;
+  /** Papers the combination would hold by chance (unstudied combinations only); missing counts as 0. */
+  expected?: number;
   detectorScore: number;
   feasibility: number;
   grounds: string[];

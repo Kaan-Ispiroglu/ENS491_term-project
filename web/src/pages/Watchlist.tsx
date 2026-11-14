@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Icon } from '../components/Icon';
-import { KindGlyph, Probability, VerdictStamp } from '../components/Marks';
-import { gapProbability } from '../data/generate';
+import { Band, KindGlyph, VerdictStamp } from '../components/Marks';
 import { useStore } from '../data/store';
 import './watchlist.css';
 
@@ -52,7 +51,7 @@ export function Watchlist() {
               </div>
               <div className="watch-right">
                 <VerdictStamp verdict={g.verdict} size="sm" />
-                <Probability value={gapProbability(g)} compact />
+                <Band gap={g} />
                 <button className="btn btn-ghost watch-stop" onClick={() => toggleWatch(g.id)} aria-label={`Stop watching ${g.title}`}>
                   <Icon name="x" size={14} /> Stop watching
                 </button>

@@ -1,4 +1,4 @@
-import type { Confidence, Dimension, DimId, Gap, Paper, ValueId } from './types';
+import type { Confidence, Dimension, DimId, Gap, GapBand, Paper, ValueId } from './types';
 
 export function rng(seed: number) {
   let s = seed >>> 0;
@@ -107,10 +107,43 @@ export function pOpen(c: Confidence) {
   return (1 - c.prior) / (1 - c.prior + c.prior * (1 - d));
 }
 
+/** Internal number used for ranking and sorting only; the interface shows `gapBand`. A partly open gap counts half. */
 export function gapProbability(g: Gap): number | null {
   if (g.pOpenOverride !== undefined) return g.pOpenOverride;
   if (!g.confidence) return null;
-  return pOpen(g.confidence);
+  const p = pOpen(g.confidence);
+  return g.verdict === 'partial' ? p / 2 : p;
+}
+
+/** Mirror of gap_band in backend/pipeline/confidence.py. */
+export const LIKELY_EXPECTED = 3;
+export function gapBand(g: Gap): GapBand | null {
+  if (g.verdict === 'closed') return 'unlikely';
+  if (g.verdict === 'partial') return 'uncertain';
+  if (g.verdict === 'open') return (g.expected ?? 0) >= LIKELY_EXPECTED ? 'likely' : 'uncertain';
+  return null;
+}
+
+export const BAND_LABEL: Record<GapBand, string> = {
+  likely: 'Likely still open',
+  uncertain: 'Uncertain',
+  unlikely: 'Probably already studied',
+};
+export const NO_BAND_LABEL = 'Not checked yet';
+export const bandLabel = (g: Gap) => {
+  const b = gapBand(g);
+  return b ? BAND_LABEL[b] : NO_BAND_LABEL;
+};
+export const CALIBRATION_NOTE = 'The figure will be given as a percentage once it has been calibrated against the evaluation.';
+
+/** What the band rests on, in plain words (mirror of band_basis in confidence.py); null while unchecked. */
+export function bandBasis(g: Gap): string | null {
+  const found = { closed: 'found a paper on both ideas together', partial: 'found work on one of the two ideas that refers to the other, but none that covers both', open: 'found none that covers both ideas or comes close' }[g.verdict as 'closed' | 'partial' | 'open'];
+  if (!found) return null;
+  const n = g.confidence?.papersChecked;
+  let out = n !== undefined ? `The prior-work check read ${n} papers and ${found}.` : `The prior-work check ${found}.`;
+  if (g.expected !== undefined) out += ` By chance alone this combination would be expected to hold about ${g.expected.toFixed(1)} papers.`;
+  return `${out} ${CALIBRATION_NOTE}`;
 }
 
 /**
@@ -152,6 +185,7 @@ export function detectEmptyCells(
       verdict: 'unverified',
       confidence: { prior: 0.5, coverage, extraction, papersChecked: 12 + Math.floor(r() * 20) },
       detectorScore: density,
+      expected: Math.round((0.6 + density * 4.4) * 10) / 10,
       feasibility: 0.5 + r() * 0.4,
       grounds: [
         `${colSum.get(x.id) ?? 0} papers use ${x.label.toLowerCase()} elsewhere in the map.`,

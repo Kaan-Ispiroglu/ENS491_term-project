@@ -87,3 +87,20 @@
   color: var(--ink-3);
   font-family: var(--f-read);
 }
+
+.band {
+  font-family: var(--f-read);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.band-uncertain {
+  color: var(--ink-2);
+}
+
+.band-unlikely {
+  color: var(--ink-3);
+  font-weight: 500;
+}

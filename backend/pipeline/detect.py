@@ -15,6 +15,7 @@ from backend.llm.prompts import system
 from backend.pipeline.base import StageContext, dim_name, dim_value_label as _label, find_span, today
 from backend.pipeline.confidence import UNCHECKED_P
 from backend.pipeline.factorize import factorization_scores
+from backend.pipeline.recheck import ask_value
 
 log = logging.getLogger(__name__)
 
@@ -25,6 +26,23 @@ MIN_VALUE_PAPERS = 2
 # A dimension that few abstracts state leaves cells empty for lack of information,
 # not lack of research, so it is left out of the search for unstudied combinations.
 MIN_DIM_FILL = float(os.environ.get("MIN_DIM_FILL", "0.4"))
+# Empty combinations are only reported when the map could have shown them: the pair of dimensions
+# must hold enough papers per cell, and the cell must be one where papers would be expected if the
+# two dimensions were unrelated (below 1.5 expected papers an empty cell happens by chance more than
+# one time in five). See docs/METHOD_REVIEW.md findings 2, 6 and 11.
+RECHECK_TOP = 12
+RECHECK_PAPERS = 60
+RECHECK_ROUNDS = 3
+
+
+def min_expected() -> float:
+    return float(os.environ.get("MIN_EXPECTED", "1.5"))
+
+
+def min_cell_papers() -> float:
+    return float(os.environ.get("MIN_CELL_PAPERS", "3"))
+
+
 MIN_GROUP_PAPERS = 3
 MIN_GROUP_YEARS = 2
 MAX_QUOTES = 6
@@ -81,7 +99,11 @@ def blend_score(neighbour: float, factorization: float, mode: str | None = None)
 def split_by_fill(
     papers: list[dict[str, Any]], dims: list[dict[str, Any]]
 ) -> tuple[list[dict[str, Any]], list[tuple[dict[str, Any], float]]]:
-    """Dimensions stated often enough to look for gaps in, and the others with their share."""
+    """Dimensions stated often enough to look for gaps in, and the others with their share.
+
+    `papers` should be every relevant paper, not only those on the map: being on the map already
+    requires two stated values, which would inflate the share (to 100% on a two-dimension map).
+    """
     usable, sparse = [], []
     for d in dims:
         share = sum(1 for p in papers if (p.get("facets") or {}).get(d["id"])) / len(papers) if papers else 0.0
@@ -90,9 +112,18 @@ def split_by_fill(
 
 
 def find_cells(
-    papers: list[dict[str, Any]], dims: list[dict[str, Any]], recent_from: int, implausible: list[dict[str, str]]
+    papers: list[dict[str, Any]],
+    dims: list[dict[str, Any]],
+    recent_from: int,
+    implausible: list[dict[str, str]],
+    thin: list[tuple[dict[str, Any], dict[str, Any], float]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Zero cells of every dimension pair with raw neighbour and factorization scores (normalised over all pairs)."""
+    """Zero cells of every dimension pair with raw neighbour and factorization scores (normalised over all pairs).
+
+    A pair with fewer than `min_cell_papers()` papers per cell on average is skipped (and appended to
+    `thin` with that average); a cell with fewer than `min_expected()` chance-expected papers is not
+    reported, because its emptiness carries no information.
+    """
     known = {frozenset(h.items()) for h in implausible}
     years = [p["year"] for p in papers if p.get("year")]
     share_all = sum(y >= recent_from for y in years) / len(years) if years else 0.0
@@ -122,6 +153,11 @@ def find_cells(
                     counts[ia[va], ib[vb]] += 1
             if counts.sum() == 0:
                 continue
+            per_cell = counts.sum() / counts.size
+            if per_cell < min_cell_papers():
+                if thin is not None:
+                    thin.append((a, b, float(per_cell)))
+                continue
             rows, cols = counts.sum(axis=1), counts.sum(axis=0)
             max_nb = max(1.0, rows.max(), cols.max())
             pred = factorization_scores(counts)
@@ -135,6 +171,8 @@ def find_cells(
                     # Papers the cell would hold if the two dimensions were unrelated; an empty
                     # cell is only surprising when this is well above zero.
                     expected = rows[ra] * cols[cb] / counts.sum()
+                    if expected < min_expected():
+                        continue
                     surprise = 1.0 - math.exp(-expected)
                     n_nb = tot_a[va] + tot_b[vb]
                     share_nb = (rec_a[va] + rec_b[vb]) / n_nb
@@ -148,6 +186,7 @@ def find_cells(
                             "factorization": float(pred[ra, cb]),
                             "density": float(density),
                             "rowCount": int(rows[ra]), "colCount": int(cols[cb]),
+                            "totA": int(tot_a[va]), "totB": int(tot_b[vb]),
                             "pairTotal": int(counts.sum()),
                             "feasibility": float(min(1.0, max(0.0, 0.3 + 0.4 * density + 0.3 * oa))),
                         }
@@ -197,29 +236,86 @@ async def filter_implausible(ctx: StageContext, cells: list[dict[str, Any]]) -> 
     ]
 
 
+def _approx(x: float) -> str:
+    return str(round(x)) if x >= 9.5 else f"{x:.1f}".rstrip("0").rstrip(".")
+
+
+async def reread_cells(
+    ctx: StageContext, cells: list[dict[str, Any]], relevant: list[dict[str, Any]], asked: dict[tuple[str, str, str], bool]
+) -> int:
+    """Second look at papers that state one value of a cell and leave the other dimension unassigned.
+
+    An unassigned dimension is not evidence of absence. Each such paper is asked directly about the
+    missing value; a "yes" with an exact quote places the paper on that value (in memory and in the
+    database). Returns how many papers were newly placed. `asked` remembers (paper, dim, value)
+    questions so that none is put twice.
+    """
+    todo: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for c in cells:
+        n = 0
+        for have_d, have_v, miss_d, miss_v in (
+            (c["dimA"], c["valA"], c["dimB"], c["valB"]),
+            (c["dimB"], c["valB"], c["dimA"], c["valA"]),
+        ):
+            group = [
+                p for p in relevant
+                if (p.get("facets") or {}).get(have_d) == have_v and not (p.get("facets") or {}).get(miss_d)
+            ]
+            group.sort(key=lambda p: (-(p.get("citations") or 0), p["id"]))
+            for p in group[:RECHECK_PAPERS]:
+                n += 1
+                key = (p["id"], miss_d, miss_v)
+                if key not in asked:
+                    asked[key] = False
+                    todo.setdefault((miss_d, miss_v), []).append(p)
+        c["reread"] = n
+    placed = 0
+    for (d, v), papers in todo.items():
+        answers = await ask_value(ctx.llm, ctx.dims, d, v, papers, ctx.project.get("topic", ""))
+        for p, a in zip(papers, answers):
+            if not a or a["answer"] != "does" or (p.get("facets") or {}).get(d):
+                continue
+            asked[(p["id"], d, v)] = True
+            p.setdefault("facets", {})[d] = v
+            p.setdefault("facetEvidence", {})[d] = {"text": a["text"], "span": a["span"]}
+            ctx.db.papers.update_one(
+                {"_id": p["_id"]},
+                {"$set": {f"facets.{d}": v, f"facetEvidence.{d}": {"text": a["text"], "span": a["span"]},
+                          f"facetSource.{d}": "second-look"}},
+            )
+            placed += 1
+    return placed
+
+
 def cell_gap(ctx: StageContext, c: dict[str, Any]) -> dict[str, Any]:
     dims = ctx.dims
     la, lb = _label(dims, c["dimA"], c["valA"]), _label(dims, c["dimB"], c["valB"])
     na, nb = dim_name(dims, c["dimA"]), dim_name(dims, c["dimB"])
     la_l, lb_l = la.lower(), lb.lower()
+    na_l, nb_l = na.lower(), nb.lower()
     cell = {c["dimA"]: c["valA"], c["dimB"]: c["valB"]}
     return {
         "id": gap_id(ctx.project_id, list(cell.items())),
         "kind": "empty-cell",
         "title": f"{la} × {lb}",
-        "claim": f"No paper in the map combines {la_l} with {lb_l}.",
+        "claim": f"None of the {c['pairTotal']} papers that state both {na.lower()} and {nb.lower()} combine {la_l} with {lb_l}.",
         "cell": cell,
         "cells2d": True,
         "detectorScore": c["score"],
         "scores": {"neighbour": c["neighbour"], "factorization": c["factorization"]},
         "feasibility": c["feasibility"],
+        "expected": c["expected"],
         "grounds": [
-            f"{c['rowCount']} papers use {la_l} elsewhere in the map.",
-            f"{c['colCount']} papers cover {lb_l} with other {na.lower()} values.",
-            f"0 of {c['pairTotal']} papers placed on both {na.lower()} and {nb.lower()} combine the two.",
+            f"{c.get('totA', c['rowCount'])} papers on the map use {la_l}; {c['rowCount']} of them also state {nb_l}.",
+            f"{c.get('totB', c['colCount'])} papers on the map cover {lb_l}; {c['colCount']} of them also state {na_l}.",
+            f"0 of {c['pairTotal']} papers that state both {na_l} and {nb_l} combine the two.",
+            f"If the two were unrelated, about {_approx(c['expected'])} of those papers would combine them.",
             *(
-                [f"If the two were unrelated, about {round(c['expected'])} of those papers would combine them."]
-                if c.get("expected", 0) >= 1.5
+                [
+                    f"{c['reread']} papers that state only one of the two were read again for the other; "
+                    "none of them covers it."
+                ]
+                if c.get("reread")
                 else []
             ),
         ],
@@ -345,19 +441,58 @@ def limitation_gap(ctx: StageContext, g: dict[str, Any]) -> dict[str, Any]:
 
 
 async def run(ctx: StageContext) -> None:
-    papers = ctx.mapped_papers()
+    relevant = ctx.relevant_papers()
     dims = ctx.dims
     existing = list(ctx.db.gaps.find({"projectId": ctx.project_id}, {"watched": 1, "dismissed": 1}))
     user_state = {g["_id"]: (bool(g.get("watched")), g.get("dismissed")) for g in existing}
 
     recent_from = ctx.window[1] - 2
-    usable, sparse = split_by_fill(papers, dims)
+    usable, sparse = split_by_fill(relevant, dims)
     for d, share in sparse:
         await ctx.log(
             f"“{d['name']}” is stated in only {round(share * 100)}% of the abstracts, so it was not used "
             "to look for unstudied combinations"
         )
-    cells = find_cells(papers, usable, recent_from, ctx.project.get("implausible") or [])
+
+    def on_map() -> list[dict[str, Any]]:
+        return [p for p in relevant if len(p.get("facets") or {}) >= 2]
+
+    known = ctx.project.get("implausible") or []
+    thin: list[tuple[dict[str, Any], dict[str, Any], float]] = []
+    cells = find_cells(on_map(), usable, recent_from, known, thin)
+    for a, b, per_cell in thin:
+        await ctx.log(
+            f"Too few papers state both “{a['name']}” and “{b['name']}” (about {_approx(per_cell)} per "
+            "combination) to tell an unstudied combination from chance, so that pair was not searched"
+        )
+    # Read again the papers that state only one value of a candidate combination, until the
+    # strongest candidates have all been through it.
+    asked: dict[tuple[str, str, str], bool] = {}
+    seen_cells: dict[frozenset, int] = {}
+    placed_total = 0
+    for _ in range(RECHECK_ROUNDS):
+        fresh = [
+            c for c in cells[:RECHECK_TOP]
+            if frozenset({(c["dimA"], c["valA"]), (c["dimB"], c["valB"])}) not in seen_cells
+        ]
+        if not fresh:
+            break
+        placed = await reread_cells(ctx, fresh, relevant, asked)
+        for c in fresh:
+            seen_cells[frozenset({(c["dimA"], c["valA"]), (c["dimB"], c["valB"])})] = c["reread"]
+        placed_total += placed
+        if placed:
+            cells = find_cells(on_map(), usable, recent_from, known)
+    for c in cells:
+        c["reread"] = seen_cells.get(frozenset({(c["dimA"], c["valA"]), (c["dimB"], c["valB"])}), 0)
+    if asked:
+        await ctx.log(
+            f"Read {len(asked)} abstracts again for a value they had not stated; {placed_total} "
+            f"turned out to cover it, which removed combinations that only looked unstudied"
+            if placed_total
+            else f"Read {len(asked)} abstracts again for a value they had not stated; none covered it"
+        )
+    papers = on_map()
     cells, dropped = await filter_implausible(ctx, cells)
     if dropped:
         ctx.update_project(implausible=(ctx.project.get("implausible") or []) + dropped)

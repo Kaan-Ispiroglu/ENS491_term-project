@@ -1,4 +1,5 @@
-import type { GapKind, Verdict } from '../data/types';
+import { BAND_LABEL, NO_BAND_LABEL, gapBand } from '../data/generate';
+import type { Gap, GapKind, Verdict } from '../data/types';
 import './marks.css';
 
 export const VERDICT_LABEL: Record<Verdict, string> = {
@@ -61,15 +62,9 @@ export function KindGlyph({ kind, size = 18 }: { kind: GapKind; size?: number })
 
 export const pct = (v: number) => `${Math.round(v * 100)}%`;
 
-/** How likely a gap is still open, shown as a percentage with a thin bar. */
-export function Probability({ value, compact = false }: { value: number | null; compact?: boolean }) {
-  if (value === null) return <span className="prob prob-none">not checked</span>;
-  return (
-    <span className={`prob ${compact ? 'prob-compact' : ''}`} title={`${pct(value)} likely still open`}>
-      <span className="prob-track" aria-hidden>
-        <span className="prob-fill" style={{ width: pct(value) }} />
-      </span>
-      <span className="t-data prob-num">{pct(value)}</span>
-    </span>
-  );
+/** How likely a gap is still open, shown as a plain band (no percentage). */
+export function Band({ gap }: { gap: Gap }) {
+  const band = gapBand(gap);
+  if (!band) return <span className="prob-none">{NO_BAND_LABEL}</span>;
+  return <span className={`band band-${band}`}>{BAND_LABEL[band]}</span>;
 }

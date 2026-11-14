@@ -58,7 +58,8 @@ def p_open(gap: dict[str, Any]) -> float:
     c = gap.get("confidence")
     if c:
         pi, d = float(c["prior"]), float(c["coverage"]) * float(c["extraction"])
-        return (1 - pi) / ((1 - pi) + pi * (1 - d))
+        p = (1 - pi) / ((1 - pi) + pi * (1 - d))
+        return p / 2 if gap.get("verdict") == "partial" else p
     return 0.2
 
 

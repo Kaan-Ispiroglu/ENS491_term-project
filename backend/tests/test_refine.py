@@ -144,7 +144,7 @@ def seed_gap(db, user="dev"):
     db.papers.update_one({"_id": "p1:dl0"}, {"$set": {"doi": "10.1/abc", "title": "Transformers & more_things"}})
     db.gaps.insert_one({
         "_id": "g1", "projectId": "p1", "id": "g1", "kind": "empty-cell", "title": "Fine-tuning for Summarisation: a gap?",
-        "claim": "Nobody has combined them.", "cell": {"method": "ft", "task": "qa"}, "verdict": "open",
+        "claim": "Nobody has combined them.", "cell": {"method": "ft", "task": "qa"}, "verdict": "open", "expected": 4.2,
         "confidence": {"prior": 0.5, "coverage": 0.8, "extraction": 0.8, "papersChecked": 20}, "detectorScore": 0.5, "feasibility": 0.7,
         "grounds": ["Zero papers sit in this cell"], "warrant": "Both are common.",
         "quotes": [{"text": QUOTE, "paper": "Transformers & more_things", "authors": "Lee", "year": 2023, "section": "Abstract", "span": [0, 5]}],
@@ -164,17 +164,19 @@ def test_export_markdown(db):
     assert r.headers["content-disposition"] == 'attachment; filename="fine-tuning-for-summarisation-a-gap.md"'
     md = r.text
     assert "# Fine-tuning for Summarisation: a gap?" in md and "Nobody has combined them." in md
-    assert "about 74% likely still open" in md
+    assert "**Likelihood.** Likely still open." in md and "%" not in md
+    assert "read 20 papers and found none that covers both ideas or comes close" in md and "about 4.2 papers" in md
     assert f"“{QUOTE}”" in md and "Lee (2023), Abstract section" in md
     assert "Zero papers sit in this cell" in md and "Both are common." in md and "Does it work?" in md
     assert "It covers retrieval only." in md and "## References" in md and "- Data: d" in md
 
 
-def test_export_markdown_uses_override(db):
+def test_export_markdown_band_follows_verdict(db):
     seed_gap(db)
-    db.gaps.update_one({"_id": "g1"}, {"$set": {"pOpenOverride": 0.63}})
+    db.gaps.update_one({"_id": "g1"}, {"$set": {"verdict": "closed", "pOpenOverride": 0.03}})
     with TestClient(create_app()) as c:
-        assert "about 63% likely still open" in c.get("/api/gaps/g1/export").text
+        md = c.get("/api/gaps/g1/export").text
+    assert "**Likelihood.** Probably already studied." in md and "%" not in md
 
 
 def parse_bib(text: str) -> list[tuple[str, dict[str, str]]]:

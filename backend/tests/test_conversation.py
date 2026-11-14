@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from backend.pipeline.detect import MIN_DIM_FILL
 import sys
 import types
 
@@ -190,7 +191,7 @@ def test_notes_warn_about_thin_maps_and_rare_dimensions(client):
     s = conv["summary"]
     assert s["estimatedPapers"] == 0 and any("No papers match" in n for n in s["notes"])
     for d in s["dims"]:
-        if s["dimFill"][d["id"]] < 0.4:
+        if s["dimFill"][d["id"]] < MIN_DIM_FILL:
             assert any(f"“{d['name']}” is stated in only" in n for n in s["notes"])
 
 

@@ -172,3 +172,97 @@ def test_rarely_stated_dimension_is_left_out_of_gap_search():
     usable, sparse = split_by_fill(papers, dims)
     assert [d["id"] for d in usable] == ["a", "b"]
     assert sparse[0][0]["id"] == "c" and abs(sparse[0][1] - 0.2) < 1e-9
+
+
+# ── docs/METHOD_REVIEW.md findings 2, 6, 11, 12 ──────────────────────────────
+
+
+def test_fill_is_measured_over_relevant_papers_not_mapped_ones(db):
+    """On a two-dimension map every mapped paper states both, so the share must use all relevant papers."""
+    dims = DIMS[:2]
+    papers = make_papers()
+    for p in papers:
+        p["facets"] = {k: v for k, v in p["facets"].items() if k in ("m", "t")}
+    n = len(papers)
+    # Three times as many relevant papers that state the method only: "Task" is now stated in 25%.
+    for k in range(3 * n):
+        papers.append({"_id": f"p1:x{k}", "projectId": "p1", "id": f"X{k}", "title": f"Extra {k}", "authors": "A",
+                       "year": 2022, "abstract": "Nothing about the other dimension here.", "relevant": True,
+                       "facets": {"m": "m1"}, "limitations": []})
+    events = []
+    ctx = make_ctx(db, papers, events)
+    ctx.project["dims"] = dims
+    asyncio.run(detect.run(ctx))
+    assert db.gaps.count_documents({"kind": "empty-cell"}) == 0
+    assert any(t == "log" and "“Task” is stated in only 25%" in d["text"] for t, d in events)
+
+
+def test_thin_pairs_and_chance_cells_are_not_reported(db, monkeypatch):
+    papers = make_papers()
+    monkeypatch.setenv("MIN_CELL_PAPERS", "3")  # 28 papers on 16 cells: under 3 per cell
+    thin = []
+    assert detect.find_cells(papers, DIMS[:2], 2024, [], thin) == []
+    assert thin[0][0]["id"] == "m" and thin[0][1]["id"] == "t" and thin[0][2] == 28 / 16
+    monkeypatch.setenv("MIN_CELL_PAPERS", "0")
+    monkeypatch.setenv("MIN_EXPECTED", "1.0")
+    cells = detect.find_cells(papers, DIMS[:2], 2024, [])
+    # (m0, t0) expects 6 * 6 / 28 = 1.29 papers by chance; cells of the two-paper values expect under 1.
+    assert [(c["valA"], c["valB"]) for c in cells] == [("m0", "t0")]
+    assert abs(cells[0]["expected"] - 36 / 28) < 1e-9
+    monkeypatch.setenv("MIN_EXPECTED", "1.5")
+    assert detect.find_cells(papers, DIMS[:2], 2024, []) == []
+
+
+def test_default_thresholds():
+    import os
+
+    saved = {k: os.environ.pop(k) for k in ("MIN_EXPECTED", "MIN_CELL_PAPERS")}
+    try:
+        assert detect.min_expected() == 1.5 and detect.min_cell_papers() == 3
+    finally:
+        os.environ.update(saved)
+
+
+def test_unstated_papers_are_read_again_before_a_gap_is_reported(db, fake_llm):
+    """A paper that states one value and leaves the other dimension unassigned can fill the cell."""
+    papers = make_papers()
+    hidden = {"_id": "p1:h", "projectId": "p1", "id": "WH", "title": "A hidden combination", "authors": "B. Author",
+              "year": 2024, "abstract": "We study the first method. It is evaluated on Task 0 with strong results.",
+              "relevant": True, "facets": {"m": "m0", "d": "d0"}, "limitations": [], "citations": 5}
+    other = {**hidden, "_id": "p1:o", "id": "WO", "title": "No combination", "abstract": "We study the first method on something else entirely."}
+    events = []
+    ctx = make_ctx(db, papers + [hidden, other], events)
+    asyncio.run(detect.run(ctx))
+    cells = [g["cell"] for g in db.gaps.find({"kind": "empty-cell"})]
+    assert {"m": "m0", "t": "t0"} not in cells
+    stored = db.papers.find_one({"_id": "p1:h"})
+    assert stored["facets"]["t"] == "t0" and stored["facetSource"]["t"] == "second-look"
+    quote = stored["facetEvidence"]["t"]
+    text = stored["title"] + "\n" + stored["abstract"]
+    assert text[quote["span"][0] : quote["span"][1]] == quote["text"] == "It is evaluated on Task 0 with strong results."
+    assert "t" not in db.papers.find_one({"_id": "p1:o"})["facets"]
+    assert any(t == "log" and "abstracts again" in d["text"] for t, d in events)
+
+
+def test_second_look_failure_keeps_the_gap(db, fake_llm):
+    def boom(s, p, sc):
+        raise RuntimeError("down")
+
+    fake_llm.overrides["recheck.value"] = boom
+    papers = make_papers()
+    papers.append({"_id": "p1:h", "projectId": "p1", "id": "WH", "title": "A hidden combination", "authors": "B", "year": 2024,
+                   "abstract": "It is evaluated on Task 0.", "relevant": True, "facets": {"m": "m0", "d": "d0"}, "limitations": []})
+    ctx = make_ctx(db, papers)
+    asyncio.run(detect.run(ctx))
+    assert {"m": "m0", "t": "t0"} in [g["cell"] for g in db.gaps.find({"kind": "empty-cell"})]
+
+
+def test_grounds_say_what_is_counted(db):
+    ctx = make_ctx(db, make_papers())
+    asyncio.run(detect.run(ctx))
+    g = next(g for g in db.gaps.find({"kind": "empty-cell"}) if g["cell"] == {"m": "m0", "t": "t0"})
+    assert g["claim"] == "None of the 28 papers that state both method and task combine method 0 with task 0."
+    assert g["grounds"][0] == "6 papers on the map use method 0; 6 of them also state task."
+    assert g["grounds"][2] == "0 of 28 papers that state both method and task combine the two."
+    assert g["grounds"][3] == "If the two were unrelated, about 1.3 of those papers would combine them."
+    assert abs(g["expected"] - 36 / 28) < 1e-9

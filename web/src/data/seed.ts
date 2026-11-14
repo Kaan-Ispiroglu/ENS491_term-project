@@ -69,6 +69,7 @@ const halluGaps: Gap[] = [
     verdict: 'open',
     confidence: { prior: 0.5, coverage: 0.85, extraction: 0.9, papersChecked: 23 },
     detectorScore: 0.91,
+    expected: 4.6,
     feasibility: 0.84,
     grounds: [
       '61 papers use internal-state probing, on five other tasks.',
@@ -208,6 +209,7 @@ const halluGaps: Gap[] = [
     verdict: 'open',
     confidence: { prior: 0.5, coverage: 0.81, extraction: 0.86, papersChecked: 17 },
     detectorScore: 0.74,
+    expected: 3.4,
     feasibility: 0.71,
     grounds: [
       '38 papers study citation attribution in text tasks.',
@@ -243,6 +245,7 @@ const halluGaps: Gap[] = [
     verdict: 'partial',
     confidence: { prior: 0.6, coverage: 0.79, extraction: 0.88, papersChecked: 21 },
     detectorScore: 0.66,
+    expected: 1.8,
     feasibility: 0.8,
     grounds: [
       '67 self-consistency papers, none on translation in the map.',
@@ -306,6 +309,7 @@ const halluGaps: Gap[] = [
     pOpenOverride: 0.08,
     confidence: { prior: 0.5, coverage: 0.84, extraction: 0.9, papersChecked: 14 },
     detectorScore: 0.58,
+    expected: 3.9,
     feasibility: 0.6,
     grounds: ['0 papers in the map at build time.'],
     warrant: 'Retrieval of worked solutions could verify intermediate steps.',
@@ -381,6 +385,7 @@ const halluGaps: Gap[] = [
     cell: { method: 'verifier', task: 'dialogue' },
     verdict: 'unverified',
     detectorScore: 0.31,
+    expected: 2.1,
     feasibility: 0.5,
     grounds: ['Ranked below the top ten, so it has not been checked for prior work yet.'],
     warrant: '—',

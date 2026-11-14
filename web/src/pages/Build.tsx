@@ -5,10 +5,10 @@ import { FieldMap } from '../components/FieldMap';
 import { Icon } from '../components/Icon';
 import { pendingView } from '../components/Pending';
 import { DEMO } from '../config';
-import { cellKey, countCells, detectEmptyCells, gapProbability } from '../data/generate';
+import { cellKey, countCells, detectEmptyCells, gapBand } from '../data/generate';
 import { materialize, useStore } from '../data/store';
 import { useProject } from '../data/useProject';
-import type { Gap, Project } from '../data/types';
+import type { Gap, GapBand, Project } from '../data/types';
 import { NotFound } from './NotFound';
 import './build.css';
 
@@ -77,7 +77,7 @@ function DemoBuild() {
   if (showGaps)
     for (const g of gaps)
       if (g.cell?.[xDim.id] && g.cell?.[yDim.id]) gapsByCell.set(cellKey(g.cell[xDim.id], g.cell[yDim.id]), g);
-  const pOf = (g: Gap) => (verified.includes(g) ? gapProbability(g) : null);
+  const bandOf = (g: Gap) => (verified.includes(g) ? gapBand(g) : null);
 
   const years = Array.from({ length: p.window[1] - p.window[0] + 1 }, (_, i) => p.window[0] + i);
   const byYear = years.map((y) => papers.slice(0, Math.max(visible, current === 0 ? Math.min(total, found) : visible)).filter((x) => x.year === y).length);
@@ -115,7 +115,7 @@ function DemoBuild() {
       log={log}
       counts={counts}
       gapsByCell={gapsByCell}
-      pOf={pOf}
+      bandOf={bandOf}
       openCount={gaps.filter((g) => g.verdict === 'open').length}
       totalGaps={gaps.length}
     />
@@ -137,13 +137,13 @@ interface ViewProps {
   log: Array<{ key: string | number; text: string }>;
   counts: Map<string, number>;
   gapsByCell: Map<string, Gap>;
-  pOf: (g: Gap) => number | null;
+  bandOf: (g: Gap) => GapBand | null;
   openCount: number;
   totalGaps: number;
   error?: { message: string; onRetry: () => void; busy: boolean };
 }
 
-function BuildView({ p, current, done, fillOf, found, mapped, possible, checked, years, byYear, maxYear, log, counts, gapsByCell, pOf, openCount, totalGaps, error }: ViewProps) {
+function BuildView({ p, current, done, fillOf, found, mapped, possible, checked, years, byYear, maxYear, log, counts, gapsByCell, bandOf, openCount, totalGaps, error }: ViewProps) {
   const [xDim, yDim] = p.dims;
 
   return (
@@ -216,7 +216,7 @@ function BuildView({ p, current, done, fillOf, found, mapped, possible, checked,
             yDim={yDim}
             counts={counts}
             gapsByCell={gapsByCell}
-            pOf={pOf}
+            bandOf={bandOf}
             animate={false}
             label={`${p.topic}: map being built`}
           />
@@ -318,7 +318,7 @@ function ApiBuild() {
   let mapped = live.mapped ?? 0;
   let possible: number | null = live.gaps ?? null;
   let checked: number | null = live.checked ?? null;
-  let pOf = (_: Gap): number | null => null;
+  let bandOf = (_: Gap): GapBand | null => null;
   const open = p.gaps.filter((g) => g.verdict === 'open').length;
 
   if (done) {
@@ -326,7 +326,7 @@ function ApiBuild() {
     counts = countCells(p.papers, xDim.id, yDim.id);
     for (const g of p.gaps)
       if (g.verdict !== 'closed' && g.cell?.[xDim.id] && g.cell?.[yDim.id]) gapsByCell.set(cellKey(g.cell[xDim.id], g.cell[yDim.id]), g);
-    pOf = gapProbability;
+    bandOf = gapBand;
     found = Math.max(found, p.papers.length);
     mapped = p.papers.length;
     possible = live.gaps ?? p.gaps.length;
@@ -369,7 +369,7 @@ function ApiBuild() {
       log={log}
       counts={counts}
       gapsByCell={gapsByCell}
-      pOf={pOf}
+      bandOf={bandOf}
       openCount={open}
       totalGaps={p.gaps.length}
       error={live.error ? { message: live.error, onRetry, busy: retrying } : undefined}

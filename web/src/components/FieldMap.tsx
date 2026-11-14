@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { cellKey } from '../data/generate';
-import type { Dimension, Gap } from '../data/types';
+import { BAND_LABEL, cellKey } from '../data/generate';
+import type { Dimension, Gap, GapBand } from '../data/types';
 import './fieldmap.css';
 
 export const colRef = (i: number) => String.fromCharCode(65 + i);
@@ -12,12 +12,14 @@ export function depthLevel(count: number, max: number) {
   return Math.max(1, Math.min(6, Math.ceil(Math.sqrt(count / Math.max(1, max)) * 6)));
 }
 
+const BAND_SHORT: Record<GapBand, string> = { likely: 'Likely', uncertain: 'Unsure', unlikely: 'Studied' };
+
 interface Props {
   xDim: Dimension;
   yDim: Dimension;
   counts: Map<string, number>;
   gapsByCell?: Map<string, Gap>;
-  pOf?: (g: Gap) => number | null;
+  bandOf?: (g: Gap) => GapBand | null;
   implausible?: Set<string>;
   selected?: string | null;
   onSelect?: (key: string) => void;
@@ -31,7 +33,7 @@ export function FieldMap({
   yDim,
   counts,
   gapsByCell,
-  pOf,
+  bandOf,
   implausible,
   selected,
   onSelect,
@@ -97,10 +99,10 @@ export function FieldMap({
               const gap = n === 0 ? gapsByCell?.get(key) : undefined;
               const isImplausible = n === 0 && !gap && implausible?.has(key);
               const level = depthLevel(n, max);
-              const p = gap && pOf ? pOf(gap) : null;
+              const band = gap && bandOf ? bandOf(gap) : null;
               const ref = cellRef(c, r);
               const desc = gap
-                ? `${ref}: ${x.label} × ${y.label}. No papers. Gap${p !== null ? `, ${Math.round(p * 100)}% likely still open` : ', not yet checked'}.`
+                ? `${ref}: ${x.label} × ${y.label}. No papers. Gap${band ? `, ${BAND_LABEL[band].toLowerCase()}` : ', not yet checked'}.`
                 : isImplausible
                   ? `${ref}: ${x.label} × ${y.label}. No papers. This combination does not make sense.`
                   : `${ref}: ${x.label} × ${y.label}. ${n} papers.`;
@@ -131,7 +133,7 @@ export function FieldMap({
                     <>
                       {gap ? (
                         <span className="fm-gap">
-                          <span className="fm-gap-p t-data">{p !== null ? `${Math.round(p * 100)}%` : '?'}</span>
+                          <span className="fm-gap-p t-data">{band ? BAND_SHORT[band] : '?'}</span>
                           <span className="fm-gap-tag">gap</span>
                         </span>
                       ) : isImplausible ? (

@@ -2,7 +2,7 @@
 // (papers, counts, gaps, verdicts) and cites what it uses. The real version
 // sends the same context to /api/query; the reply shape stays the same.
 
-import { cellKey, countCells, gapProbability, rankGap } from './generate';
+import { bandBasis, bandLabel, cellKey, countCells, rankGap } from './generate';
 import type { Question } from './conversation';
 import type { Dimension, DimValue, Gap, GapKind, Paper, Project } from './types';
 
@@ -88,7 +88,7 @@ function ranked(p: Project) {
 export const SUGGESTIONS = {
   home: ['Which map has the most open gaps?', 'How does a map get built?', 'What counts as a gap?'],
   map: ['Summarise this map', 'Which gap should I start with?', 'Show only conflicting findings', 'Which papers should I read first?'],
-  gap: ['Why was this gap flagged?', 'What does the percentage mean?', 'Has anyone done this already?', 'How would I study it?'],
+  gap: ['Why was this gap flagged?', 'What does the likelihood label mean?', 'Has anyone done this already?', 'How would I study it?'],
 };
 
 /** Opens the assistant (the shell listens) and asks it a question about what is in view. */
@@ -171,16 +171,15 @@ function answerCore(raw: string, ctx: AssistantContext): Reply {
 
   // Gap-specific questions.
   if (g) {
-    const prob = gapProbability(g);
-    if (/mean|percent|%|likel|probab|how sure|confiden|trust/.test(q)) {
-      if (g.closedBy || prob === null || !g.confidence) {
-        reply.text = g.closedBy
-          ? `This gap has been addressed by a published paper, so its likelihood dropped to ${pct(prob ?? 0)}. See the "Addressed by" section of the report.`
-          : 'This gap has not been checked yet, so there is no likelihood. It ranked below the ten candidates that were checked.';
+    if (/mean|percent|%|likel|probab|how sure|confiden|trust|label/.test(q)) {
+      const basis = bandBasis(g);
+      if (!basis) {
+        reply.text = 'This gap has not been checked yet, so it has no likelihood label. It ranked below the ten candidates that were checked.';
         return reply;
       }
-      const c = g.confidence;
-      reply.text = `**${pct(prob!)}** is how likely it is that no paper has filled this gap yet.\n\nIt combines three measured numbers:\n\n- The searches found an estimated **${pct(c.coverage)}** of the relevant literature.\n- Papers were read correctly **${pct(c.extraction)}** of the time on a hand-checked sample.\n- Of gaps like this one, about **${pct(c.prior)}** usually turn out to be filled already.\n\nThe check read ${c.papersChecked} candidate papers and none filled the gap. Because the search could still have missed a paper, the figure is ${pct(prob!)} rather than 100%.`;
+      reply.text = g.closedBy
+        ? `This gap is labelled **${bandLabel(g)}** because a published paper addresses it. See the "Addressed by" section of the report.`
+        : `This gap is labelled **${bandLabel(g)}**.\n\n${basis}`;
       return reply;
     }
     if (/prior|already|anyone|done before|closest|existing/.test(q)) {
@@ -198,8 +197,8 @@ function answerCore(raw: string, ctx: AssistantContext): Reply {
       return reply;
     }
     if (/still open|why .*open|remain/.test(q) && g.confidence && !g.closedBy) {
-      reply.text = `The check read ${g.confidence.papersChecked} candidate papers, including papers that cite the sources of this gap, and none studies it. Because some papers can be missed, it is reported as ${pct(gapProbability(g) ?? 0)} likely open rather than certain.`;
-      reply.suggestions = ['What does the percentage mean?', 'Has anyone done this already?'];
+      reply.text = `The check read ${g.confidence.papersChecked} candidate papers, including papers that cite the sources of this gap, and none studies it. Because some papers can be missed, it is labelled **${bandLabel(g)}** rather than certain.`;
+      reply.suggestions = ['What does the likelihood label mean?', 'Has anyone done this already?'];
       return reply;
     }
     if (/narrow|scope down|smaller|specific/.test(q)) {
@@ -233,7 +232,7 @@ function answerCore(raw: string, ctx: AssistantContext): Reply {
       reply.command = { type: 'filter', kind };
       reply.applied = `Gap list filtered to ${phrase}.`;
       reply.text = list.length
-        ? `There ${list.length === 1 ? 'is' : 'are'} ${list.length} ${phrase} in this map:\n\n${list.map((x) => `- **${x.title}** (${pct(gapProbability(x) ?? 0)} likely open)`).join('\n')}`
+        ? `There ${list.length === 1 ? 'is' : 'are'} ${list.length} ${phrase} in this map:\n\n${list.map((x) => `- **${x.title}** (${bandLabel(x).toLowerCase()})`).join('\n')}`
         : `This map has no ${phrase} that are still open.`;
       reply.links = list.slice(0, 3).map((x) => gapLink(p, x));
       return reply;
@@ -275,7 +274,7 @@ function answerCore(raw: string, ctx: AssistantContext): Reply {
     }
     const top = list[0];
     const feasible = [...list].sort((a, b) => b.feasibility - a.feasibility)[0];
-    reply.text = `The highest-ranked gap is **${top.title}**: ${pct(gapProbability(top) ?? 0)} likely still open, feasibility ${pct(top.feasibility)}.${
+    reply.text = `The highest-ranked gap is **${top.title}**: ${bandLabel(top).toLowerCase()}, feasibility ${pct(top.feasibility)}.${
       feasible !== top
         ? `\n\nIf you want the most feasible one for a ${p.goal === 'thesis' ? 'thesis' : 'first project'}, consider **${feasible.title}** (feasibility ${pct(feasible.feasibility)}).`
         : ''

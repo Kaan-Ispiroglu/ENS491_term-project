@@ -8,7 +8,7 @@ from typing import Any
 
 from pymongo.database import Database
 
-from backend.pipeline.assistant_context import p_open
+from backend.pipeline.confidence import band_basis, band_label
 from backend.pipeline.split import slug
 from backend.store.views import map_papers
 
@@ -22,8 +22,7 @@ def filename(gap: dict[str, Any], ext: str) -> str:
 
 
 def likelihood(gap: dict[str, Any]) -> str:
-    p = p_open(gap)
-    return "not checked yet" if p is None else f"about {round(p * 100)}% likely still open"
+    return band_label(gap)
 
 
 def _find_paper(db: Database, project_id: str, title: str) -> dict[str, Any] | None:
@@ -40,6 +39,8 @@ def _reference(authors: str, year: Any, title: str, venue: str | None = None) ->
 
 def gap_markdown(db: Database, gap: dict[str, Any], project: dict[str, Any]) -> str:
     out = [f"# {gap['title']}", "", f"**Claim.** {gap.get('claim', '')}", "", f"**Likelihood.** {likelihood(gap)}.", ""]
+    if band_basis(gap):
+        out += [band_basis(gap), ""]
     if gap.get("grounds"):
         out += ["## Evidence from the map", ""] + [f"- {g}" for g in gap["grounds"]] + [""]
     if gap.get("warrant"):

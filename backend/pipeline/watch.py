@@ -10,6 +10,7 @@ from pymongo.database import Database
 
 from backend.llm.router import get_router
 from backend.pipeline import extract as extract_mod
+from backend.pipeline import recheck
 from backend.pipeline.base import today
 from backend.pipeline.tribunal import (
     apply_verdict,
@@ -17,7 +18,6 @@ from backend.pipeline.tribunal import (
     explain,
     facts_for,
     fallback_queries,
-    match_cell,
     prior_work,
     store_candidates,
 )
@@ -64,7 +64,8 @@ async def check_gap(db: Database, project: dict[str, Any], gap: dict[str, Any]) 
         dims, cell = project["dims"], gap["cell"]
         labels = cell_labels(dims, cell)
         extractions = await extract_mod.extract_papers(llm, dims, papers, project["topic"])
-        rows = [(p, e, match_cell(p, e.get("facets") or {}, cell, dims)) for p, e in zip(papers, extractions)]
+        kinds = await recheck.read_and_match(llm, dims, cell, papers, extractions, project["topic"])
+        rows = list(zip(papers, extractions, kinds))
         store_candidates(db, project["_id"], gap["_id"], [r for r in rows if r[2] != "none"])
         seen += [p["id"] for p in papers]
         closers = [r for r in rows if r[2] == "closes"]

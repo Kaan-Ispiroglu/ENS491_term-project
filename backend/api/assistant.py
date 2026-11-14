@@ -69,7 +69,7 @@ Rules:
 - If the map does not contain the answer, say so plainly in one sentence and do not guess.
 - Write plain academic English. Use short paragraphs separated by a blank line, "- " for bullet lists, and **bold** sparingly.
 - Quote a paper only with a quote shown in the context, word for word.
-- Never mention internal system names, scores or methods. Say "likely still open" for the likelihood percentages.
+- Never mention internal system names, scores or methods. There is no likelihood percentage: describe how open a gap looks only with the band shown in the context ("Likely still open", "Uncertain", "Probably already studied", "Not checked yet"), and never state a percentage for it.
 - Set command.type to "axes" with x and y (dimension ids from the context) when the user asks to view or compare dimensions, to "filter" with kind (all, empty-cell, bridge, contradiction or persistent) when the user asks to see a kind of gap, otherwise "none". Leave unused command fields empty.
 - cites lists the source numbers you used.
 - suggestions: two or three short follow-up questions (under 80 characters, each ending with "?") the user may want to ask next, answerable from this map.

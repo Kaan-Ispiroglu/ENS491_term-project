@@ -7,8 +7,8 @@ import { QuickReplies } from '../components/QuickReplies';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { DepthLegend, FieldMap, cellRef } from '../components/FieldMap';
 import { Icon } from '../components/Icon';
-import { KIND_LABEL, KIND_PLURAL, KindGlyph, Probability, VerdictStamp } from '../components/Marks';
-import { cellKey, countCells, gapProbability, rankGap } from '../data/generate';
+import { KIND_LABEL, KIND_PLURAL, Band, KindGlyph, VerdictStamp } from '../components/Marks';
+import { cellKey, countCells, gapBand, rankGap } from '../data/generate';
 import { pendingView } from '../components/Pending';
 import { useStore, visibleGaps } from '../data/store';
 import { useProject } from '../data/useProject';
@@ -190,7 +190,7 @@ function Workspace({ p }: { p: Project }) {
               yDim={yDim}
               counts={counts}
               gapsByCell={gapsByCell}
-              pOf={gapProbability}
+              bandOf={gapBand}
               implausible={implausible}
               selected={hoverGap ?? selected}
               onSelect={onCell}
@@ -199,7 +199,7 @@ function Workspace({ p }: { p: Project }) {
           </div>
           <p className="t-caption mv-caption">
             <b>Figure 1.</b> {yDim.name} against {xDim.name.toLowerCase()} across {p.papers.length} papers ({p.window[0]}–{p.window[1]}).
-            Darker cells hold more papers; the number is the paper count. {shownGaps > 0 ? `${shownGaps} red cells mark gaps, each with how likely it is still open.` : 'No gaps fall on these two dimensions.'} Select a cell to see its papers.
+            Darker cells hold more papers; the number is the paper count. {shownGaps > 0 ? `${shownGaps} red cells mark gaps, each with a note on whether it is likely still open.` : 'No gaps fall on these two dimensions.'} Select a cell to see its papers.
           </p>
           <DepthLegend max={max} />
           <label className="toggle">
@@ -228,7 +228,7 @@ function Workspace({ p }: { p: Project }) {
                 <h2 id="gaps-h" className="t-display gaplist-title">
                   Gaps, ranked
                 </h2>
-                <p className="gaplist-sort">By strength of the signal, how likely each is still open, and how feasible it is to study.</p>
+                <p className="gaplist-sort">By strength of the signal, how likely each is to be still open, and how feasible it is to study.</p>
               </div>
               <div className="filters" role="tablist" aria-label="Type of gap">
                 {FILTERS.map((f) => (
@@ -266,7 +266,7 @@ function Workspace({ p }: { p: Project }) {
                           </span>
                           <span className="gaprow-right">
                             <VerdictStamp verdict={g.verdict} size="sm" />
-                            <Probability value={gapProbability(g)} compact />
+                            <Band gap={g} />
                           </span>
                         </Link>
                       </li>

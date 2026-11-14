@@ -16,6 +16,7 @@ from typing import Any
 
 from backend.llm.router import get_router
 from backend.pipeline import extract as extract_mod
+from backend.pipeline import recheck, screen
 from backend.pipeline.base import StageContext, dim_name, dim_value_label, now, today, tokens
 from backend.pipeline.report import compute_rank
 from backend.llm.prompts import system
@@ -25,7 +26,8 @@ from backend.store.mongo import get_db
 log = logging.getLogger(__name__)
 
 CONCURRENCY = 3
-KEEP_CANDIDATES = 15
+KEEP_CANDIDATES = 20
+SCREEN_POOL = 30  # ranked candidates screened for relevance before the best KEEP_CANDIDATES are read
 P_OPEN_CLOSED = 0.03
 _JARGON = re.compile(r"\b(partial(ly)?|classif\w*|verdicts?|tribunal|dossier|facets?)\b|P\(open\)", re.I)
 _STOP = {"of", "the", "a", "an", "and", "or", "for", "in", "on", "to", "with", "by", "based"}
@@ -41,10 +43,6 @@ EXPLAIN_SCHEMA = {"type": "object", "properties": {"text": {"type": "string"}}, 
 # ── Structured matching ──────────────────────────────────────────────────────
 
 
-def _has_value(facets: dict[str, str], dim_id: str) -> bool:
-    return facets.get(dim_id) not in (None, "", "none")
-
-
 def _label_tokens(label: str) -> set[str]:
     return tokens(label) - _STOP
 
@@ -58,21 +56,17 @@ def mentions(text: str, label: str) -> bool:
 
 
 def match_cell(
-    paper: dict[str, Any], facets: dict[str, str], cell: dict[str, str], dims: list[dict[str, Any]]
+    paper: dict[str, Any], facets: dict[str, str], cell: dict[str, str], dims: list[dict[str, Any]],
+    also: dict[str, Any] | None = None,
 ) -> str:
-    """'closes' if both cell values are present, 'partial' if one is present and the other
-    dimension is unassigned while the text mentions the other value, else 'none'."""
-    (d1, v1), (d2, v2) = list(cell.items())
-    h1 = facets.get(d1) == v1
-    h2 = facets.get(d2) == v2
-    if h1 and h2:
-        return "closes"
-    text = f"{paper.get('title', '')} {paper.get('abstract', '')}"
-    if h1 and not _has_value(facets, d2) and mentions(text, dim_value_label(dims, d2, v2)):
-        return "partial"
-    if h2 and not _has_value(facets, d1) and mentions(text, dim_value_label(dims, d1, v1)):
-        return "partial"
-    return "none"
+    """'closes' if the paper covers both cell values, 'partial' if it covers one and refers to the
+    other, else 'none'.
+
+    `facets` are the values the general extraction assigned; `also` holds what the second look
+    (`recheck.read_and_match`) found for a value the extraction left out. Without `also` the result
+    is 'closes' or 'none': a word match in the text is not evidence either way.
+    """
+    return recheck.match_kind({"facets": facets, "also": also or {}}, cell)
 
 
 def cell_labels(dims: list[dict[str, Any]], cell: dict[str, str]) -> list[str]:
@@ -84,8 +78,11 @@ def facts_for(paper: dict[str, Any], extraction: dict[str, Any], cell: dict[str,
     out = []
     for d, v in cell.items():
         ev = (extraction.get("facetEvidence") or {}).get(d) or {}
+        also = (extraction.get("also") or {}).get(d) or {}
         if extraction.get("facets", {}).get(d) == v:
             out.append((dim_name(dims, d), dim_value_label(dims, d, v), ev.get("text", "")))
+        elif also.get("value") == v and also.get("answer") == "does":
+            out.append((dim_name(dims, d), dim_value_label(dims, d, v), also.get("text", "")))
     return out
 
 
@@ -174,19 +171,48 @@ def neighbours(map_papers: list[dict[str, Any]], cell: dict[str, str]) -> list[d
 
 
 def rank_candidates(
-    papers: list[dict[str, Any]], labels: list[str], topic: str, exclude: set[str]
+    papers: list[dict[str, Any]], labels: list[str], topic: str, exclude: set[str],
+    lists: list[list[dict[str, Any]]] | None = None, keep: int = KEEP_CANDIDATES,
 ) -> list[dict[str, Any]]:
+    """Best candidates first.
+
+    With `lists` (the search results, each in the search engine's own relevance order) a paper is
+    ranked by how high and how often the searches returned it (reciprocal-rank fusion). The searches
+    were written to find the combination, synonyms included, so their order is better evidence than
+    counting the label's words in the abstract, which cannot tell "model-based" from any abstract
+    that says "model". Word overlap only breaks ties, and is the whole score when `lists` is absent.
+    """
     want = (_label_tokens(labels[0]) | _label_tokens(labels[1]))
     topic_t = tokens(topic) - _STOP
+    fused: dict[str, float] = {}
+    for results in lists or []:
+        for rank, p in enumerate(results):
+            fused[p["id"]] = fused.get(p["id"], 0.0) + 1.0 / (60 + rank)
     scored = []
     for p in papers:
         if p["id"] in exclude or not (p.get("abstract") or "").strip():
             continue
         t = tokens(f"{p.get('title', '')} {p.get('abstract', '')}")
         both = sum(1 for lab in labels if mentions(f"{p.get('title', '')} {p.get('abstract', '')}", lab))
-        scored.append((both * 3 + 2 * len(t & want) + len(t & topic_t), p.get("citations") or 0, p))
-    scored.sort(key=lambda s: (-s[0], -s[1]))
-    return [p for _, _, p in scored[:KEEP_CANDIDATES]]
+        scored.append((fused.get(p["id"], 0.0), both * 3 + 2 * len(t & want) + len(t & topic_t), p.get("citations") or 0, p))
+    scored.sort(key=lambda s: (-s[0], -s[1], -s[2]))
+    return [s[-1] for s in scored[:keep]]
+
+
+async def screen_candidates(ctx: StageContext, papers: list[dict[str, Any]], keep: int = KEEP_CANDIDATES) -> list[dict[str, Any]]:
+    """Drop candidates that are not about the map's topic, with the same check the map's papers passed.
+
+    A paper on a neighbouring topic must not close a gap. A candidate whose screening failed or was
+    not answered is kept, so a model outage cannot hide prior work.
+    """
+    verdicts: dict[str, tuple[bool, str]] = {}
+    try:
+        for start in range(0, len(papers), screen.BATCH):
+            verdicts.update(await screen._screen_with_retry(ctx, papers[start : start + screen.BATCH]))
+    except Exception as e:
+        log.warning("candidate screening failed, keeping every candidate: %s", e)
+        return papers[:keep]
+    return [p for p in papers if verdicts.get(p["id"], (True, ""))[0]][:keep]
 
 
 async def gather_candidates(
@@ -194,6 +220,7 @@ async def gather_candidates(
 ) -> list[dict[str, Any]]:
     cell = gap["cell"]
     jobs = [_search(ctx.openalex, q, m, ctx.until) for q in queries for m in ("keyword", "semantic")]
+    n_searches = len(jobs)
     for p in neighbours(map_papers, cell):
         jobs.append(_cited_by(ctx.openalex, p["id"], ctx.until))
     found: dict[str, dict[str, Any]] = {}
@@ -204,7 +231,9 @@ async def gather_candidates(
         for p in batch or []:
             found.setdefault(p["id"], p)
     in_map = {p["id"] for p in map_papers}
-    return rank_candidates(list(found.values()), labels, ctx.project["topic"], in_map)
+    searched = [r or [] for r in results[:n_searches]]  # citation lists carry no relevance order
+    ranked = rank_candidates(list(found.values()), labels, ctx.project["topic"], in_map, lists=searched, keep=SCREEN_POOL)
+    return await screen_candidates(ctx, ranked)
 
 
 async def _cited_by(oa: Any, work_id: str, until: str | None) -> list[dict[str, Any]] | None:
@@ -230,6 +259,7 @@ def candidate_entry(paper: dict[str, Any], extraction: dict[str, Any], match: st
         "year": int(paper.get("year") or 0),
         "doi": paper.get("doi", ""),
         "facets": extraction.get("facets") or {},
+        **({"also": extraction["also"]} if extraction.get("also") else {}),
         "match": match,
     }
 
@@ -261,6 +291,7 @@ def store_candidates(db: Any, project_id: str, gap_id: str, papers: list[tuple[d
                     **{k: paper.get(k) for k in ("id", "title", "authors", "year", "doi", "abstract", "citations")},
                     "facets": extraction.get("facets") or {},
                     "facetEvidence": extraction.get("facetEvidence") or {},
+                    **({"also": extraction["also"]} if extraction.get("also") else {}),
                 },
                 "$addToSet": {"gapIds": gap_id},
             },
@@ -274,10 +305,17 @@ async def judge(
     cell: dict[str, str],
     papers: list[dict[str, Any]],
     extractions: list[dict[str, Any]],
+    topic: str = "",
 ) -> dict[str, Any]:
-    """Match every candidate and decide the verdict, with a written reason for the deciding paper."""
+    """Match every candidate and decide the verdict, with a written reason for the deciding paper.
+
+    A candidate that covers one value is asked directly about the other (second look) before it is
+    counted as covering only one.
+    """
     labels = cell_labels(dims, cell)
-    rows = [(p, e, match_cell(p, e.get("facets") or {}, cell, dims)) for p, e in zip(papers, extractions)]
+    extractions = [dict(e) for e in extractions]  # the second look adds to them; the shared cache stays clean
+    kinds = await recheck.read_and_match(llm, dims, cell, papers, extractions, topic)
+    rows = list(zip(papers, extractions, kinds))
     verdict, best = "open", None
     for kind, name in (("closes", "closed"), ("partial", "partial")):
         pool = [r for r in rows if r[2] == kind]
@@ -307,7 +345,7 @@ async def check_gap(ctx: StageContext, gap: dict[str, Any], map_papers: list[dic
     queries = await write_queries(ctx.llm, labels, ctx.project["topic"])
     papers = await gather_candidates(ctx, gap, labels, queries, map_papers)
     extractions = await extract_cached(ctx, cache, papers)
-    res = await judge(ctx.llm, ctx.dims, cell, papers, extractions)
+    res = await judge(ctx.llm, ctx.dims, cell, papers, extractions, ctx.project["topic"])
     verdict, prior, rows = res["verdict"], res["prior"], res["rows"]
     ctx.db.gaps.update_one(
         {"_id": gap["_id"]},
@@ -387,7 +425,7 @@ async def check_challenge(project: dict[str, Any], gap: dict[str, Any], doi: str
     else:
         llm = get_router()
         extraction = (await extract_mod.extract_papers(llm, dims, [paper], project["topic"]))[0]
-        kind = match_cell(paper, extraction.get("facets") or {}, cell, dims)
+        kind = (await recheck.read_and_match(llm, dims, cell, [paper], [extraction], project["topic"]))[0]
         facts = facts_for(paper, extraction, cell, dims)
         if kind == "closes":
             why = await explain(llm, kind, paper, facts, cell_labels(dims, cell))

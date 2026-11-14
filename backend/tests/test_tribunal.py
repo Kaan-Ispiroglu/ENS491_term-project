@@ -54,8 +54,37 @@ def fake_extract(table: dict[str, dict[str, str]]):
     return extract_papers
 
 
+def second_look(system: str, prompt: str, schema: dict | None) -> dict:
+    """Test answers for the second look: the value's label followed by "-style" is only a mention."""
+    import re
+
+    head, *blocks = prompt.split("### PAPER ")
+    label = re.search(r"^VALUE: (.*)$", head, re.M).group(1).lower()
+    out = []
+    for block in blocks:
+        n, rest = block.split("\n", 1)
+        abstract = rest.partition("\nABSTRACT: ")[2].strip()
+        low = abstract.lower()
+        if label + "-style" in low:
+            out.append({"n": int(n), "answer": "mentions", "quote": abstract})
+        elif label in low:
+            out.append({"n": int(n), "answer": "does", "quote": abstract})
+        else:
+            out.append({"n": int(n), "answer": "no", "quote": ""})
+    return {"papers": out}
+
+
+def all_relevant(system: str, prompt: str, schema: dict | None) -> dict:
+    import re
+
+    return {"results": [{"id": int(i), "relevant": True, "why": "on topic"} for i in re.findall(r"^\[(\d+)\] ", prompt, re.M)]}
+
+
 @pytest.fixture
-def patch_extract(monkeypatch):
+def patch_extract(monkeypatch, fake_llm):
+    fake_llm.overrides.setdefault("recheck.value", second_look)
+    fake_llm.overrides.setdefault("screen.batch", all_relevant)
+
     def apply(table):
         monkeypatch.setattr(extract_mod, "extract_papers", fake_extract(table), raising=False)
         monkeypatch.setattr(extract_mod, "evidence_text", evidence_text, raising=False)
@@ -153,12 +182,56 @@ def test_map_papers_and_dismissed_are_skipped(patch_extract):
     assert "tribunal" not in get_db().gaps.find_one({"_id": "g1"})
 
 
-def test_match_cell_needs_both_or_a_mention():
+def test_match_cell_needs_quoted_evidence_for_both_values():
     cell = {"method": "rag", "task": "summ"}
     p = paper("W9", "t", "About summarization only.")
-    assert tribunal.match_cell(p, {"method": "rag", "task": "none"}, cell, DIMS) == "partial"
-    assert tribunal.match_cell(p, {"method": "rag", "task": "qa"}, cell, DIMS) == "none"
-    assert tribunal.match_cell(paper("W9", "t", "Unrelated."), {"method": "rag"}, cell, DIMS) == "none"
+    # A word in the text is not evidence: without a second look, one value alone matches nothing.
+    assert tribunal.match_cell(p, {"method": "rag"}, cell, DIMS) == "none"
+    assert tribunal.match_cell(p, {"method": "rag", "task": "summ"}, cell, DIMS) == "closes"
+    mention = {"task": {"value": "summ", "answer": "mentions", "text": "About summarization only.", "span": [2, 27]}}
+    does = {"task": {"value": "summ", "answer": "does", "text": "About summarization only.", "span": [2, 27]}}
+    assert tribunal.match_cell(p, {"method": "rag"}, cell, DIMS, mention) == "partial"
+    assert tribunal.match_cell(p, {"method": "rag"}, cell, DIMS, does) == "closes"
+    # The single assigned value differs, but the paper also does the gap's value.
+    assert tribunal.match_cell(p, {"method": "rag", "task": "qa"}, cell, DIMS, does) == "closes"
+    assert tribunal.match_cell(p, {"method": "rl"}, cell, DIMS, does) == "none"
+
+
+def test_second_look_closes_a_gap_the_extraction_left_half_matched(patch_extract):
+    """METHOD_REVIEW finding 3: a paper that states both ideas but got only one value assigned."""
+    corpus = [paper("W4", "Retrieval for long documents", ABS_CLOSE)]
+    gap, _ = run_stage(corpus, {"W4": {"method": "rag"}}, patch_extract)
+    assert gap["verdict"] == "closed"
+    cand = gap["tribunal"]["candidates"][0]
+    assert cand["match"] == "closes" and cand["also"]["task"]["value"] == "summ"
+    quote = cand["also"]["task"]["text"]
+    assert quote in "Retrieval for long documents\n" + ABS_CLOSE
+
+
+def test_second_look_without_an_exact_quote_does_not_count(patch_extract, fake_llm):
+    fake_llm.overrides["recheck.value"] = lambda s, p, sc: {
+        "papers": [{"n": 1, "answer": "does", "quote": "This paper studies summarization in depth."}]
+    }
+    corpus = [paper("W4", "Retrieval for long documents", ABS_CLOSE)]
+    gap, _ = run_stage(corpus, {"W4": {"method": "rag"}}, patch_extract)
+    assert gap["verdict"] == "open"
+
+
+def test_off_topic_candidate_cannot_close_a_gap(patch_extract, fake_llm):
+    """METHOD_REVIEW finding 5: candidates pass the same relevance check as the map's papers."""
+    fake_llm.overrides["screen.batch"] = lambda s, p, sc: {"results": [{"id": 0, "relevant": False, "why": "another topic"}]}
+    corpus = [paper("W1", "Grounded summarization", ABS_CLOSE)]
+    gap, _ = run_stage(corpus, {"W1": {"method": "rag", "task": "summ"}}, patch_extract)
+    assert gap["verdict"] == "open" and gap["tribunal"]["candidates"] == []
+
+
+def test_candidates_ranked_by_search_position_not_label_words():
+    a = paper("WA", "Model model model", "retrieval augmentation summarization retrieval augmentation summarization.", citations=900)
+    b = paper("WB", "Dense passages for abstractive digests", "We condense documents using fetched passages.", citations=1)
+    labels = ["retrieval augmentation", "summarization"]
+    assert tribunal.rank_candidates([a, b], labels, "x", set())[0]["id"] == "WA"  # words only
+    ranked = tribunal.rank_candidates([a, b], labels, "x", set(), lists=[[b], [b, a]])
+    assert [p["id"] for p in ranked] == ["WB", "WA"]
 
 
 def test_explanation_cannot_change_the_verdict(patch_extract, fake_llm):
