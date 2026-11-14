@@ -1,8 +1,56 @@
-# Handoff: ResearchLens at the end of the first build day
+# Handoff: ResearchLens
 
-Written 2026-10-25, end of the build session. Read this, then `docs/NEEDS_FROM_YOU.md` (what is waiting on a person) and `docs/TESTING_TODO.md` (checks still to run by hand). `docs/PLAN.md` still holds the scope, schedule and evaluation plan; `docs/API.md` is the API contract.
+Written 2026-10-25, end of the first build session; §0 added 2026-11-14. Read this, then `docs/NEEDS_FROM_YOU.md` (what is waiting on a person) and `docs/TESTING_TODO.md` (checks still to run by hand). `docs/PLAN.md` still holds the scope, schedule and evaluation plan; `docs/API.md` is the API contract.
 
-> **Update 2026-11-14.** A critical review of the method is in `docs/METHOD_REVIEW.md` (12 ranked findings with evidence from the stored maps; nothing in the pipeline changed yet). Read it before touching detection, the prior-work check, the likelihood figure or coverage. It corrects one statement below: the coverage estimate does **not** lean conservative; it overstates coverage. Waiting on: which findings to fix. Evaluation start (gold-set export, backtest dry run, plain-LLM baseline) and the branch review are still to do.
+## 0. Session of 2026-11-14 (read this first)
+
+Method review, fixes, evaluation start and a branch review. Branch `redesign/gap-cartography`, committed locally, **not pushed**. 261 offline tests, the web build and the demo e2e pass. The older sections below are still accurate except where this section says otherwise.
+
+### What was concluded
+
+`docs/METHOD_REVIEW.md` has 12 ranked findings with evidence from the stored maps. The short version, on the battery state-of-health map:
+
+- The searches found 27% of the papers the field cites most; half of the misses have no abstract in OpenAlex. The coverage figure overstated coverage (it does **not** lean conservative, as §2 below used to say).
+- Most empty cells were chance or unstated values: 14 of 22 would appear with unrelated dimensions, and one reported gap was contradicted by two papers already on the map.
+- The prior-work check called gaps "partly open" when candidate titles stated both ideas, because it depended on the general extraction assigning both values.
+- The likelihood percentage was one number per map and its inputs contradicted the outcomes.
+
+### What changed
+
+| Area | Change |
+| --- | --- |
+| Second look (`backend/pipeline/recheck.py`, new) | A paper that has one value of a combination is asked directly about the other, answer `does` / `mentions` / `no`, counted only with an exact quote. Used by detection (map papers), the prior-work check, the watch job, DOI challenges and the backtest ground truth. LLM task `recheck.value`. |
+| Detection (`detect.py`) | Fill share measured over relevant papers. Pairs under 3 papers per combination are skipped (`MIN_CELL_PAPERS`); empty combinations under 1.5 chance-expected papers are not reported (`MIN_EXPECTED`). Gaps store `expected`; grounds say what is counted. |
+| Prior-work check (`tribunal.py`) | Candidates ranked by search position, screened for topic relevance, 20 read. The word-overlap test for "partly open" is gone. |
+| Likelihood | The interface shows a band ("Likely still open", "Uncertain", "Probably already studied", "Not checked yet") instead of a percentage. `gap_band` in `confidence.py`, mirrored by `gapBand` in `generate.ts`. "Likely" needs an open verdict and `expected` ≥ 3. Partly open ranks at half of open. |
+| Harvest and coverage (`screen.py`, `coverage.py`) | After screening, works cited by many relevant papers and missed by the searches are added (channel `C`). Coverage is the lowest of citation-list recall, stratified Chapman and pooled Chapman; with no overlap it is "could not be estimated" (working value 0.25). |
+| Evaluation (`eval/`) | Topic-1 annotation sample exported (below). Gold labels allow two values (`a|b`) and report per-value recall. Dry run prints a cost bound. Plain-LLM baseline runs on one strong model with no fallback (`eval/baselines/strong.py`). |
+| Bugs from the branch review | Listed in commit `7492e83`. The most serious: `.gitignore` hid six files under `web/src/data/`, so a fresh clone could not build. |
+
+Live check on the battery map (stored papers, real models, about 60 calls): 22 reported gaps became 5; the re-read of 224 abstracts placed 4 papers, including the two that contradicted "Hybrid physics-informed × Remaining useful life coupling"; replaying the prior-work check on stored candidates turned the two wrong "partly open" verdicts into "already studied". The stored maps in `data/store.json` were **not** rebuilt and still show the old gaps.
+
+### What is waiting on a person
+
+1. **Annotate topic 1.** `eval/gold/llm-hallucination-detection_annotate.csv` (100 papers, 2020–2025) with `…_dimensions.json`. Copy once per annotator, follow `eval/gold/ANNOTATION_GUIDE.md` (record `none` for "not stated"; two values as `a|b`). It was exported from map `hallucination-detection-7mc3`, whose four dimensions differ from the backtest episode's three; say if topic 1 should be the battery map instead.
+2. **OK the first live backtest.** Dry-run upper bounds for `eval/episodes/llm-hallucination-detection.json`: pipeline only ≤ 364 OpenAlex requests and ≤ 322 model calls, about $0.95; with all baselines and ablations ≤ 1,235 and ≤ 867, about $2.99 and two days of the free OpenAlex budget. Not run.
+3. **Check the baseline model id.** `BASELINE_PLAIN_MODEL` defaults to `anthropic/claude-fable-5.2`, which is a guess at OpenRouter's spelling. The live run checks OpenRouter's model list first and stops if the id is missing.
+4. **Push** when happy (nothing was pushed).
+
+### Next tasks, in order
+
+1. Rebuild the battery map with the new pipeline and compare with the review's numbers (about $0.40). Expect few or no reported gaps until coverage improves: that is the honest result at 27% coverage.
+2. Semantic Scholar key, then place abstract-less papers from their titles (finding 1; not done).
+3. First live backtest episode, then the planted-paper test for the prior-work check's detection rate (finding 3) and per-gap likelihood inputs (finding 4, steps 1–3).
+4. Not done from the review: more than one value per dimension per paper (finding 2); the contribution check against wrong closes such as "FUDS" (finding 5); marking catch-all values and making the plausibility filter reversible (finding 9); dropping the factorization term (finding 10, after the backtest).
+5. Debatable items from the branch review, not changed: model-written explanations may contain quoted passages that are not checked against the source; two answers in flight in the scoping conversation can overwrite each other; any failed build returns a built map to "scoping"; a rebuild forgets a gap closed by a user's paper; one HTTP 400 turns structured output off for a provider until restart; backtest lets through undated papers from the cutoff year and uses today's citation counts; the ground-truth cache is not keyed by dimensions; the build page can stay on "building" if the refetch after `done` fails; UI text says "the ten that were checked" although the number is configurable.
+6. The project `growth-of-mushrooms-afyx` in `data/store.json` still has the topic "Keep my topic as it is" from the bug now fixed; delete or rebuild it.
+
+### Notes for whoever continues
+
+- A new LLM task needs a fake handler; `recheck.value` has `backend/tests/fake_handlers/recheck.py`.
+- `backend/tests/conftest.py` turns the detection size thresholds off and lowers the fill bar, because the offline corpora are far smaller than a real map; `test_detect.py` tests the defaults directly.
+- The second look adds roughly 40–60 model calls to a build (about $0.05–0.10 with the Haiku fallback).
+- Answers from free-tier models on the second look are looser than Haiku's about "does" versus "mentions"; if wrong closes appear, pin `recheck.value` to the paid model.
 
 ## 1. Where things stand
 
@@ -36,7 +84,7 @@ To see them: start the backend (§5) and open http://localhost:5173.
 - **Counts must come from titles and abstracts.** Full-text counts made a "narrower" option count more than the topic. Counts now use OpenAlex's title-and-abstract filter, and narrower options are ANDed with the topic.
 - **The prior-work check catches a lot.** On full builds 20–50% of checked gaps were already studied. This is the feature that makes the gaps credible; keep it strict.
 - **Missing abstracts are a big loss in engineering and medicine** (602 on the battery topic). Crossref rarely has them (0 of 14 Elsevier DOIs); a Semantic Scholar key should recover many.
-- **Coverage estimates** were 37–48% before the meaning-based channel switched to sentence queries and both channels to equal depth; one build since gave 79%. Chapman assumes independent channels, which these are not, so the figure leans conservative.
+- **Coverage estimates** were 37–48% before the meaning-based channel switched to sentence queries and both channels to equal depth; one build since gave 79%. Chapman assumes independent channels, which these are not; the figure overstates coverage (see §0 and `docs/METHOD_REVIEW.md` finding 7).
 
 ## 3. Decisions
 

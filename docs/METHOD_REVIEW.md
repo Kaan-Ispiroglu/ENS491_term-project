@@ -1,5 +1,7 @@
 # Method review
 
+**Status, end of 2026-11-14:** findings 1 (citation-derived additions only), 2 (re-read and thresholds; not multi-value), 3, 4 (interim band), 5 (screening only), 6, 7, 8, 11 and 12 were acted on the same day; see `docs/HANDOFF.md` §0 for what changed and what is still open. The evidence below describes the pipeline before those changes.
+
 Written 2026-11-14. A critical review of gap detection, the prior-work check, the likelihood-still-open figure and the coverage estimate, read as a thesis examiner would read them. Nothing in the pipeline was changed.
 
 Every claim below is backed by the maps in `data/store.json`, mostly the battery state-of-health map (`battery-state-of-health-dgux`: 548 papers, 277 relevant, 226 on the map, 22 unstudied combinations, 10 checked). Section 6 says how each number was produced.
