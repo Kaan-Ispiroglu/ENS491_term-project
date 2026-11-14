@@ -107,6 +107,9 @@ def cmd_accuracy(args: argparse.Namespace) -> dict[str, Any]:
 
     f1 = per_dimension_f1(gold, pred_full)
     r = extraction_accuracy(gold, pred_full)
+    if r != r:
+        # No stated value in the gold file: writing NaN would reach the pipeline as a "measured" accuracy.
+        raise ValueError("the gold file states no value for any dimension, so extraction accuracy is undefined")
     per_dim = {}
     for d, s in f1["perDimension"].items():
         stated = s["tp"] + s["fn"]

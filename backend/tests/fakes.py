@@ -69,7 +69,7 @@ class FakeOpenAlex(OpenAlex):
             return False
         return True
 
-    async def search(self, query, *, mode="keyword", years=None, until=None, per_page=50, page=1, sort=None):
+    async def search(self, query, *, mode="keyword", years=None, until=None, per_page=50, page=1, sort=None, fresh=False):
         self.queries.append((mode, query))
         q = tokens(query)
         scored = []

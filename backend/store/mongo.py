@@ -26,7 +26,7 @@ log = logging.getLogger(__name__)
 
 COLLECTIONS: dict[str, str] = {
     "projects": "_id=id, userId, topic, goal, window[2], status, dims[], implausible[], createdOn, builtOn?, "
-    "coverage (float), coverageDetail{a, b, both, union, estimate, low, high, n, coverageLow, coverageHigh}, extraction (r), seed, demo, sinceLastVisit[], lastBuildId?, exclude[], conversation{...}, "
+    "coverage (float), coverageDetail{a, b, both, union, estimate, low, high, n, coverageLow, coverageHigh, method, recall, stratified, pooled, estimated, citationList}, citationList{k, listed, listedRelevant, foundBySearch, added, addedRelevant, noAbstract}, extraction (r), seed, demo, sinceLastVisit[], lastBuildId?, exclude[], conversation{...}, "
     "pendingSplit{dimId, valueId, label, into[{id, label}]}",
     "papers": "_id='{projectId}:{workId}', projectId, id (OpenAlex W id), title, authors (display string), "
     "authorList[], year, publicationDate, venue, citations, openAccess, doi, abstract, referencedWorks[], channels[] "

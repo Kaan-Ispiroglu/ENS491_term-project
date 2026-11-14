@@ -71,6 +71,7 @@ export interface ProjectSummary {
   createdOn: string;
   builtOn?: string;
   coverage: number;
+  coverageEstimated?: boolean;
   paperCount: number;
   gapCount: number;
   openGapCount: number;
@@ -177,7 +178,11 @@ export const api = {
   split: (projectId: string, dimId: string, valueId: string, into: string[]) =>
     post<{ buildId: string }>(`/api/projects/${enc(projectId)}/split`, { dimId, valueId, into }),
   /** URL of a downloadable gap report (md) or reference list (bib). */
-  exportUrl: (gapId: string, format: 'bib' | 'md') => `${BASE}/api/gaps/${enc(gapId)}/export?format=${format}`,
+  /** A plain link cannot send the sign-in header, so the token travels in the URL (the server accepts ?token=). */
+  exportUrl: async (gapId: string, format: 'bib' | 'md') => {
+    const token = tokenGetter ? await tokenGetter() : null;
+    return `${BASE}/api/gaps/${enc(gapId)}/export?format=${format}${token ? `&token=${encodeURIComponent(token)}` : ''}`;
+  },
   health: () => get<HealthInfo>('/api/health'),
 };
 

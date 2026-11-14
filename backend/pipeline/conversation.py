@@ -186,6 +186,8 @@ def refined_topic(state: dict[str, Any]) -> str:
     if _clean(a.get("other"), 300):
         return _clean(a["other"], 300)
     if a.get("selected"):
+        if a["selected"][0] == "keep":  # its label is button text ("Keep my topic as it is"), not a topic
+            return state["topic"]
         return _option_label(state, "scope", a["selected"][0]) or state["topic"]
     return state["topic"]
 

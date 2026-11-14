@@ -97,7 +97,7 @@ def test_omitted_papers_retried_once():
 
 def test_failed_papers_get_empty_result():
     res = asyncio.run(extract.extract_papers(_llm(lambda *a: {"papers": []}), DIMS, [PAPER], "t"))
-    assert res == [{"facets": {}, "facetEvidence": {}, "claims": [], "limitations": []}]
+    assert res == [{"facets": {}, "facetEvidence": {}, "claims": [], "limitations": [], "readFailed": True}]
 
 
 def test_run_saves_and_emits(db):

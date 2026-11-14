@@ -45,7 +45,13 @@ def wakeup(build_id: str) -> asyncio.Event:
 async def emit(build_id: str, project_id: str, type_: str, data: dict[str, Any]) -> None:
     db = get_db()
     last = db.build_events.find_one({"buildId": build_id}, sort=[("seq", -1)])
-    seq = (last["seq"] + 1) if last else 1
+    if last:
+        seq = last["seq"] + 1
+    else:
+        # Events are not in the in-memory store's snapshot, so after a restart numbering continues
+        # from the job document; otherwise a reconnecting browser would skip the resumed build's events.
+        seq = int((db.jobs.find_one({"_id": build_id}) or {}).get("lastSeq") or 0) + 1
+    db.jobs.update_one({"_id": build_id}, {"$set": {"lastSeq": seq}})
     db.build_events.insert_one(
         {"buildId": build_id, "projectId": project_id, "seq": seq, "at": now(), "type": type_, "data": data}
     )

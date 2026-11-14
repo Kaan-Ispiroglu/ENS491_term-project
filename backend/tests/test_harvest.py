@@ -248,3 +248,16 @@ def test_channels_search_same_bands_and_depth(fake_openalex, monkeypatch):
     asyncio.run(harvest.run(ctx))
     by_mode = {m: {(y, n) for mm, y, n in seen if mm == m} for m in ("keyword", "semantic")}
     assert by_mode["keyword"] == by_mode["semantic"]
+
+
+def test_snowball_mark_recorded_on_searched_paper():
+    from backend.pipeline.harvest import Harvest
+
+    ctx, _ = make_ctx()
+    h = Harvest(ctx)
+    p = {"id": "W1", "title": "t", "authors": "A", "year": 2022, "abstract": "x" * 50, "citations": 1}
+    assert h.add(p, "A", "q") is True
+    assert h.add(p, "S") is False
+    assert h.papers["W1"]["channels"] == ["A", "S"]
+    h.flush()
+    assert ctx.db.papers.find_one({"id": "W1"})["channels"] == ["A", "S"]

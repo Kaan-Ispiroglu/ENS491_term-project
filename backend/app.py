@@ -27,7 +27,10 @@ _ROUTERS = ["projects", "gaps", "assistant", "conversation", "refine"]
 async def _snapshot_loop() -> None:
     while True:
         await asyncio.sleep(30)
-        save_snapshot()
+        try:
+            save_snapshot()
+        except Exception:  # one failed save must not end snapshots for the rest of the process
+            logging.getLogger(__name__).exception("saving the snapshot failed")
 
 
 @contextlib.asynccontextmanager

@@ -566,8 +566,10 @@ def plan(ep: Episode, horizon_months: int, baselines: list[str], ablations: list
     found = int(1.5 * s.target_papers)
     relevant = int(0.7 * found)
     top = s.tribunal_top_k
-    harvest_oa = s.max_subqueries * bands * 2 + 20 + math.ceil(20 * 15 / 50)
-    harvest_llm = 1
+    # Citation-list step at the end of screening: up to 300 works fetched 50 per request, screened 20 per call.
+    cited_oa, cited_llm = math.ceil(300 / 50), math.ceil(300 / 20)
+    harvest_oa = s.max_subqueries * bands * 2 + 20 + math.ceil(20 * 15 / 50) + cited_oa
+    harvest_llm = 1 + cited_llm
     map_llm = math.ceil(found / 20) + math.ceil(relevant / 10)
     # Detection also reads again the papers that state one value of a candidate combination
     # (about 225 questions, 8 per call, on a 277-paper map). The prior-work check screens its

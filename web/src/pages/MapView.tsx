@@ -124,7 +124,13 @@ function Workspace({ p }: { p: Project }) {
         <h1 className="t-display mv-title">{p.topic}</h1>
         <p className="mv-abstract t-read">
           <b>{p.papers.length} papers</b> published between {p.window[0]} and {p.window[1]}, each read and placed on {p.dims.length}{' '}
-          dimensions. The searches found an estimated <b>{Math.round(p.coverage * 100)}%</b> of the relevant literature.{' '}
+          dimensions. {p.coverageEstimated === false ? (
+            <>How much of the relevant literature the searches found could not be estimated.</>
+          ) : (
+            <>
+              The searches found at most about <b>{Math.round(p.coverage * 100)}%</b> of the relevant literature.
+            </>
+          )}{' '}
           <b className="mv-open">{open} gaps</b> remain open after checking for prior work.
         </p>
         <div className="mv-head-actions">

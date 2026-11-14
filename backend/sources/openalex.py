@@ -113,11 +113,13 @@ class OpenAlex:
 
     # ── Low level ────────────────────────────────────────────────────────────
 
-    async def get(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
+    async def get(self, path: str, params: dict[str, Any], *, fresh: bool = False) -> dict[str, Any]:
+        """`fresh` skips the cached answer (and replaces it): for questions whose answer changes over
+        time, such as "what has been published since the last check"."""
         params = {k: v for k, v in params.items() if v is not None}
         key = hashlib.sha256(json.dumps([path, params], sort_keys=True).encode()).hexdigest()
         cache = get_db().source_cache
-        if self.use_cache:
+        if self.use_cache and not fresh:
             hit = cache.find_one({"_id": key})
             if hit is not None:
                 return hit["body"]
@@ -198,8 +200,10 @@ class OpenAlex:
         per_page: int = 50,
         page: int = 1,
         sort: str | None = None,
+        fresh: bool = False,
     ) -> list[dict[str, Any]]:
-        """Search works. `until` (YYYY-MM-DD) restricts to papers published on or before it (backtests)."""
+        """Search works. `until` (YYYY-MM-DD) restricts to papers published on or before it (backtests).
+        `fresh` bypasses the response cache."""
         filters = []
         if years:
             filters.append(f"publication_year:{years[0]}-{years[1]}")
@@ -216,7 +220,7 @@ class OpenAlex:
             params["search"] = query
             params["page"] = page
             params["sort"] = sort
-        body = await self.get("/works", params)
+        body = await self.get("/works", params, fresh=fresh)
         return [normalize(w) for w in body.get("results") or [] if w.get("id")]
 
     @staticmethod
@@ -270,7 +274,10 @@ class OpenAlex:
 
     async def by_doi(self, doi: str) -> dict[str, Any] | None:
         doi = doi.strip().removeprefix("https://doi.org/").removeprefix("doi:")
-        body = await self.get("/works", {"filter": f"doi:{doi}", "per-page": 1, "select": SELECT})
+        params = {"filter": f"doi:{doi}", "per-page": 1, "select": SELECT}
+        body = await self.get("/works", params)
+        if not body.get("results"):  # a cached "not found" must not outlive the paper being indexed
+            body = await self.get("/works", params, fresh=True)
         results = body.get("results") or []
         return normalize(results[0]) if results else None
 

@@ -339,9 +339,11 @@ function answerCore(raw: string, ctx: AssistantContext): Reply {
       .map((d) => d.name.toLowerCase())
       .join(', ')}.\n\nThe most-studied combination is ${x.values.find((v) => v.id === bx)?.label.toLowerCase()} with ${y.values
       .find((v) => v.id === by)
-      ?.label.toLowerCase()} (${best.n} papers).\n\nThere are **${open.length} open gaps**${top ? `; the highest-ranked is **${top.title}**` : ''}. The searches found an estimated ${pct(
-      p.coverage,
-    )} of the relevant literature.`;
+      ?.label.toLowerCase()} (${best.n} papers).\n\nThere are **${open.length} open gaps**${top ? `; the highest-ranked is **${top.title}**` : ''}. ${
+      p.coverageEstimated === false
+        ? 'How much of the relevant literature the searches found could not be estimated.'
+        : `The searches found at most about ${pct(p.coverage)} of the relevant literature.`
+    }`;
     if (top) reply.links.push(gapLink(p, top));
     return reply;
   }

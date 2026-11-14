@@ -144,7 +144,7 @@ export function Dossier() {
                     key={f}
                     className="btn btn-ghost"
                     onClick={(e) => {
-                      if (mode === 'api') downloadFromUrl(api.exportUrl(g.id, f));
+                      if (mode === 'api') void api.exportUrl(g.id, f).then(downloadFromUrl);
                       else downloadGapLocal(p, g, f);
                       e.currentTarget.closest('details')?.removeAttribute('open');
                     }}

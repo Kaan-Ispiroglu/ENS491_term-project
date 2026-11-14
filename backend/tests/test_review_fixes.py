@@ -166,4 +166,61 @@ def test_no_relevant_papers_finishes_with_an_empty_map(fake_llm):
     logs = [e[1]["text"] for e in events if e[0] == "log"]
     assert any("None of the papers" in t for t in logs)
     assert db.gaps.count_documents({}) == 0
-    assert db.projects.find_one({"_id": "p1"})["coverage"] == 0
+    assert db.projects.find_one({"_id": "p1"})["coverage"] == 0.25  # no estimate: the low working value
+
+
+# ── Branch review, 2026-11-14 ────────────────────────────────────────────────
+
+
+def test_keeping_the_topic_keeps_the_topic_not_the_button_text():
+    from backend.pipeline.conversation import refined_topic
+
+    state = {
+        "topic": "growth of mushrooms",
+        "questions": [{"id": "scope", "options": [{"id": "keep", "label": "Keep my topic as it is"}, {"id": "o1", "label": "mushroom cultivation substrates"}]}],
+        "answers": {"scope": {"selected": ["keep"]}},
+    }
+    assert refined_topic(state) == "growth of mushrooms"
+
+
+def test_watch_searches_bypass_the_response_cache(patch_extract):
+    seen = []
+
+    class Recording(FakeOpenAlex):
+        async def search(self, query, **kw):
+            seen.append(kw.get("fresh"))
+            return await super().search(query, **kw)
+
+    seed([paper("W1", "New summarization work", ABS_CLOSE, 2025, date="2025-06-01")])
+    set_openalex(Recording([paper("W1", "New summarization work", ABS_CLOSE, 2025, date="2025-06-01")]))
+    patch_extract({"W1": {"method": "rag", "task": "summ"}})
+    asyncio.run(watch.check_watched())
+    assert seen and all(seen)
+
+
+def test_event_numbering_continues_after_events_are_lost(db):
+    from backend.jobs import runner
+
+    db.jobs.insert_one({"_id": "b1", "projectId": "p1"})
+    asyncio.run(runner.emit("b1", "p1", "log", {"text": "one"}))
+    asyncio.run(runner.emit("b1", "p1", "log", {"text": "two"}))
+    db.build_events.delete_many({})  # a restart of the in-memory store drops the events
+    asyncio.run(runner.emit("b1", "p1", "log", {"text": "three"}))
+    assert db.build_events.find_one({"buildId": "b1"})["seq"] == 3
+
+
+def test_extraction_marks_papers_it_could_not_read(fake_llm):
+    from backend.llm.router import get_router
+
+    fake_llm.overrides["extract.batch"] = lambda s, p, sc: {"papers": []}
+    res = asyncio.run(extract_mod.extract_with_stats(get_router(), DIMS, [paper("W1", "T", "Some abstract text here.")], "t"))[0]
+    assert res[0]["readFailed"] is True and res[0]["facets"] == {}
+
+
+def test_challenge_says_one_side_when_the_paper_covers_one(patch_extract, fake_llm):
+    fake_llm.overrides["recheck.value"] = lambda s, p, sc: {"papers": [{"n": 1, "answer": "no", "quote": ""}]}
+    project = seed([paper("W8", "Half", "Reinforcement learning aside, this is about retrieval only.")])
+    patch_extract({"W8": {"method": "rag"}})
+    gap = get_db().gaps.find_one({"_id": "g1"})
+    res = asyncio.run(tribunal.check_challenge(project, gap, "10.1/w8"))
+    assert res["outcome"] == "unrelated" and "one side of this gap but not the other" in res["text"]

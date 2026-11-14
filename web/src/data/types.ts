@@ -48,7 +48,7 @@ export interface PriorWork {
 export interface Confidence {
   /** Prior chance this kind of candidate is already filled. */
   prior: number;
-  /** Estimated search coverage (capture–recapture). */
+  /** Upper bound on search coverage. */
   coverage: number;
   /** Extraction recall measured on the gold set. */
   extraction: number;
@@ -113,7 +113,10 @@ export interface Project {
   implausible: Array<Record<DimId, ValueId>>;
   createdOn: string;
   builtOn?: string;
+  /** Upper bound on the share of the field found; see coverageEstimated. */
   coverage: number;
+  /** False when the coverage could not be estimated (coverage is then only a low working value). */
+  coverageEstimated?: boolean;
   sinceLastVisit: string[];
   events: WatchEvent[];
   seed: number;

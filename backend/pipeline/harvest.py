@@ -1,8 +1,9 @@
 """Harvest: collect candidate papers for the field from OpenAlex.
 
 Channel A is keyword search, channel B is meaning-based search, channel S is
-one hop of citation snowballing. Coverage is later estimated from A and B only,
-so snowballed papers never carry those channels. A and B use the same year
+one hop of citation snowballing, channel C is a work that many relevant papers
+cite and the searches missed (added at the end of the screen stage). Coverage is
+estimated from A and B only; S and C marks are recorded alongside them. A and B use the same year
 bands and the same depth per search; B searches with one-sentence descriptions
 of the same dimension combinations that A searches with as keywords.
 
@@ -153,6 +154,32 @@ def _in_window(p: dict[str, Any], window: tuple[int, int], until: str | None) ->
     return not (until and p.get("publicationDate") and p["publicationDate"] > until)
 
 
+def paper_doc(project_id: str, p: dict[str, Any], channel: str, query: str | None = None) -> dict[str, Any]:
+    """The stored document for a normalised paper that has an abstract."""
+    return {
+        "_id": f"{project_id}:{p['id']}",
+        "projectId": project_id,
+        "id": p["id"],
+        "title": p["title"],
+        "authors": p["authors"],
+        "authorList": p.get("authorList", []),
+        "year": p["year"],
+        "publicationDate": p.get("publicationDate") or "",
+        "venue": p.get("venue", ""),
+        "citations": p.get("citations", 0),
+        "openAccess": p.get("openAccess", False),
+        "doi": p.get("doi", ""),
+        "abstract": p["abstract"],
+        "abstractSource": p.get("abstractSource", "openalex"),
+        "referencedWorks": p.get("referencedWorks", []),
+        "channels": [channel],
+        "queries": [query] if query else [],
+        "relevant": None,
+        "relevanceWhy": None,
+        "facets": {},
+    }
+
+
 class Harvest:
     def __init__(self, ctx: StageContext):
         self.ctx = ctx
@@ -165,7 +192,7 @@ class Harvest:
         self.tried: set[str] = set()
 
     def add(self, p: dict[str, Any], channel: str, query: str | None = None) -> bool:
-        """Add a paper (A/B always; S only if new). Returns True if it is new."""
+        """Add a paper, or record one more channel on a paper already held. Returns True if it is new."""
         ctx = self.ctx
         if not _in_window(p, ctx.window, ctx.until):
             return False
@@ -181,32 +208,10 @@ class Harvest:
             if "abstractSource" not in p:  # OpenAlex had it after all (another result lacked it)
                 self.pending.pop(p["id"], None)
                 self.lacking.discard(p["id"])
-            self.papers[p["id"]] = {
-                "_id": f"{ctx.project_id}:{p['id']}",
-                "projectId": ctx.project_id,
-                "id": p["id"],
-                "title": p["title"],
-                "authors": p["authors"],
-                "authorList": p.get("authorList", []),
-                "year": p["year"],
-                "publicationDate": p.get("publicationDate") or "",
-                "venue": p.get("venue", ""),
-                "citations": p.get("citations", 0),
-                "openAccess": p.get("openAccess", False),
-                "doi": p.get("doi", ""),
-                "abstract": p["abstract"],
-                "abstractSource": p.get("abstractSource", "openalex"),
-                "referencedWorks": p.get("referencedWorks", []),
-                "channels": [channel],
-                "queries": [query] if query else [],
-                "relevant": None,
-                "relevanceWhy": None,
-                "facets": {},
-            }
+            self.papers[p["id"]] = paper_doc(ctx.project_id, p, channel, query)
             return True
-        if channel != "S":
-            if channel not in existing["channels"]:
-                existing["channels"].append(channel)
+        if channel not in existing["channels"]:
+            existing["channels"].append(channel)
         if query and query not in existing["queries"]:
             existing["queries"].append(query)
         return False

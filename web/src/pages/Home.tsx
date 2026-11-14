@@ -50,8 +50,14 @@ function Entry({ p, n }: { p: Project; n: number }) {
           </p>
           {p.status === 'ready' ? (
             <p className="entry-facts">
-              <b className="t-data">{countOf(p)}</b> papers, <b className="t-data entry-open">{open}</b> open gap{open === 1 ? '' : 's'}, an estimated{' '}
-              <b className="t-data">{Math.round(p.coverage * 100)}%</b> of the literature found.
+              <b className="t-data">{countOf(p)}</b> papers, <b className="t-data entry-open">{open}</b> open gap{open === 1 ? '' : 's'},{' '}
+              {p.coverageEstimated === false ? (
+                'search coverage could not be estimated.'
+              ) : (
+                <>
+                  at most about <b className="t-data">{Math.round(p.coverage * 100)}%</b> of the literature found.
+                </>
+              )}
             </p>
           ) : (
             <p className="entry-facts">

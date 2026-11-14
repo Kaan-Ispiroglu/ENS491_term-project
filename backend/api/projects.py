@@ -117,7 +117,8 @@ def get_project(project_id: str, user: str = User) -> dict[str, Any]:
 
 
 @router.delete("/api/projects/{project_id}")
-def delete_project(project_id: str, user: str = User) -> dict[str, bool]:
+async def delete_project(project_id: str, user: str = User) -> dict[str, bool]:
+    # async on purpose: cancelling the build task must happen on the event loop, not in a worker thread
     db = get_db()
     owned_project(db, project_id, user)
     runner.cancel_project(project_id)

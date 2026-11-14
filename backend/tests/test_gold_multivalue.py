@@ -85,3 +85,11 @@ def test_agreement_treats_two_values_as_one_label(tmp_path):
     out = tmp_path / "o.json"
     assert score_gold.main(["agreement", str(a), str(b), "--out", str(out)]) == 0
     assert json.loads(out.read_text())["perDimension"]["m"]["percentAgreement"] == 0.5
+
+
+def test_accuracy_refuses_a_gold_file_that_states_nothing():
+    import math
+
+    from eval.metrics import extraction_accuracy
+
+    assert math.isnan(extraction_accuracy({"p": {"d": "none"}}, {"p": {}}))  # the case cmd_accuracy now rejects

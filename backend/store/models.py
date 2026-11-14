@@ -125,6 +125,8 @@ class Project(Model):
     created_on: str
     built_on: str | None = None
     coverage: float
+    # False when the search coverage could not be estimated (`coverage` is then a low working value).
+    coverage_estimated: bool | None = None
     since_last_visit: list[str]
     events: list[WatchEvent]
     seed: int
@@ -143,6 +145,7 @@ class ProjectSummary(Model):
     created_on: str
     built_on: str | None = None
     coverage: float
+    coverage_estimated: bool | None = None
     paper_count: int
     gap_count: int
     open_gap_count: int

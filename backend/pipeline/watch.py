@@ -40,7 +40,8 @@ async def _new_papers(gap: dict[str, Any], project: dict[str, Any], since: str) 
     failed = 0
     for q in queries:
         try:
-            hits = await oa.search(q, years=years, per_page=25, sort="publication_date:desc")
+            # fresh: the same search is repeated every night and must not be answered from the cache
+            hits = await oa.search(q, years=years, per_page=25, sort="publication_date:desc", fresh=True)
         except Exception:
             failed += 1
             continue

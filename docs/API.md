@@ -19,7 +19,9 @@ JSON over HTTPS; field names are camelCase and match `web/src/data/types.ts`. Wi
 | `GET /api/projects/{id}/papers?x=&y=&cell=<xValue>|<yValue>` | | `Paper[]` in that cell, most cited first |
 | `POST /api/projects/{id}/visit` | | `{ok: true}`; clears `sinceLastVisit` |
 
-`ProjectSummary` = `{id, topic, goal, window, status, dims, createdOn, builtOn?, coverage, paperCount, gapCount, openGapCount, sinceLastVisit, demo}`.
+`ProjectSummary` = `{id, topic, goal, window, status, dims, createdOn, builtOn?, coverage, coverageEstimated?, paperCount, gapCount, openGapCount, sinceLastVisit, demo}`.
+
+`coverage` is an upper bound on the share of the field's papers (those with an abstract) that the searches found: the lowest of a citation-list recall and two overlap estimates. `coverageEstimated` is `false` when none could be computed; `coverage` is then a low working value (0.25) and the UI shows "could not be estimated". `Project` carries the same two fields.
 
 ### Build events (SSE)
 

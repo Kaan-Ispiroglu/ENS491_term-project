@@ -441,9 +441,10 @@ async def check_challenge(project: dict[str, Any], gap: dict[str, Any], doi: str
                 text="We read the paper you named. It covers one side of this gap but not both, so the assessment of this gap does not change.",
             )
         else:
+            sides = "one side of this gap but not the other" if facts else "neither side of this gap"
             result.update(
                 outcome="unrelated",
-                text="We read the paper you named. It covers neither side of this gap, so the assessment of this gap does not change.",
+                text=f"We read the paper you named. It covers {sides}, so the assessment of this gap does not change.",
             )
     db.challenges.update_one(
         {"_id": gap_id},

@@ -63,6 +63,8 @@ async def run(ctx: StageContext) -> None:
     only = {**dim, "values": values}
     results = await extract_papers(ctx.llm, [only], affected, ctx.project["topic"]) if affected else []
     for p, r in zip(affected, results):
+        if r.get("readFailed"):
+            continue  # the paper could not be read; it keeps its value instead of dropping off the map
         if r["facets"].get(dim_id) in new_ids:
             update: dict[str, Any] = {"$set": {
                 f"facets.{dim_id}": r["facets"][dim_id],

@@ -134,7 +134,7 @@ export function Assistant({ open, onClose, project, gap }: Props) {
     } else if (a.type === 'watch') {
       toggleWatch(a.gapId);
     } else {
-      if (mode === 'api') downloadFromUrl(api.exportUrl(a.gapId, a.format));
+      if (mode === 'api') void api.exportUrl(a.gapId, a.format).then(downloadFromUrl);
       else {
         const hit = find(a.gapId);
         if (hit) downloadGapLocal(hit.pr, hit.gg, a.format);

@@ -162,8 +162,10 @@ async def _extract_batch(llm, dims, batch, topic) -> tuple[list[dict[str, Any]],
         entry = entries.get(i + 1)
         if entry is None:
             stats["failed"] += 1
-            entry = {}
-        res, dropped = _verify(dims, paper, entry)
+        failed = entry is None
+        res, dropped = _verify(dims, paper, entry or {})
+        if failed:
+            res["readFailed"] = True  # not read at all: callers must not take the empty result as "states nothing"
         stats["dropped"] += dropped
         results.append(res)
     return results, stats
@@ -210,7 +212,8 @@ async def run(ctx: StageContext) -> None:
         nonlocal placed, mapped
         stamp = now()
         for p, r in zip(papers[start : start + len(res)], res):
-            ctx.db.papers.update_one({"_id": p["_id"]}, {"$set": {**r, "extractedAt": stamp}})
+            fields = {k: v for k, v in r.items() if k != "readFailed"}
+            ctx.db.papers.update_one({"_id": p["_id"]}, {"$set": {**fields, "extractedAt": stamp}})
             placed += bool(r["facets"])
             mapped += len(r["facets"]) >= 2
         await ctx.count(mapped=mapped)
