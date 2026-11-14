@@ -2,6 +2,8 @@
 
 Written 2026-10-25, end of the build session. Read this, then `docs/NEEDS_FROM_YOU.md` (what is waiting on a person) and `docs/TESTING_TODO.md` (checks still to run by hand). `docs/PLAN.md` still holds the scope, schedule and evaluation plan; `docs/API.md` is the API contract.
 
+> **Update 2026-11-14.** A critical review of the method is in `docs/METHOD_REVIEW.md` (12 ranked findings with evidence from the stored maps; nothing in the pipeline changed yet). Read it before touching detection, the prior-work check, the likelihood figure or coverage. It corrects one statement below: the coverage estimate does **not** lean conservative; it overstates coverage. Waiting on: which findings to fix. Evaluation start (gold-set export, backtest dry run, plain-LLM baseline) and the branch review are still to do.
+
 ## 1. Where things stand
 
 The app works end to end on real literature, in the browser, with live services. Branch `redesign/gap-cartography`, all committed locally, **not pushed** (by request). 201 offline backend tests and the web build pass; the demo end-to-end test (`npm run e2e`) passed before the last small fixes and has not been re-run since.
