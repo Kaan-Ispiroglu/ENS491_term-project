@@ -31,6 +31,8 @@ export interface Paper {
   facets: Record<DimId, ValueId>;
   /** Further values of a dimension the paper also states; the main one is in `facets`. */
   alsoFacets?: Record<DimId, ValueId[]>;
+  /** No abstract was available: the paper is placed from its title alone. */
+  titleOnly?: boolean;
 }
 
 export type GapKind = 'empty-cell' | 'bridge' | 'contradiction' | 'persistent';

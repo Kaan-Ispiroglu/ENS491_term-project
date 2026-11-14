@@ -74,6 +74,7 @@ function Workspace({ p }: { p: Project }) {
   const xDim = p.dims.find((d) => d.id === xId) ?? p.dims[0];
   const yDim = p.dims.find((d) => d.id === yId) ?? p.dims[1];
   const counts = useMemo(() => countCells(p.papers, xDim.id, yDim.id), [p, xDim, yDim]);
+  const titleOnlyCount = useMemo(() => p.papers.filter((x) => x.titleOnly).length, [p]);
   const max = Math.max(1, ...counts.values());
 
   const gaps = visibleGaps(p, flags, { includeClosed: showClosed, includeDismissed: showClosed });
@@ -210,6 +211,11 @@ function Workspace({ p }: { p: Project }) {
             <b>Figure 1.</b> {yDim.name} against {xDim.name.toLowerCase()} across {p.papers.length} papers ({p.window[0]}–{p.window[1]}).
             Darker cells hold more papers; the number is the paper count. {shownGaps > 0 ? `${shownGaps} red cells mark gaps, each with a note on whether it is likely still open.` : 'No gaps fall on these two dimensions.'} Select a cell to see its papers.
           </p>
+          {titleOnlyCount > 0 && (
+            <p className="t-caption mv-caption" data-testid="title-only-note">
+              {titleOnlyCount} {titleOnlyCount === 1 ? 'paper is' : 'papers are'} placed from {titleOnlyCount === 1 ? 'its title' : 'their titles'} because no abstract is available.
+            </p>
+          )}
           <DepthLegend max={max} />
           <label className="toggle">
             <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
@@ -430,6 +436,7 @@ function CellInspector({
             </span>
             <span className="paper-meta">
               Cited {x.citations} times{x.openAccess ? ' · open access' : ''}
+              {x.titleOnly && <span className="paper-tag"> · Title only</span>}
             </span>
             {otherValues(x).length > 0 && <span className="paper-meta">also: {otherValues(x).join(', ')}</span>}
           </li>

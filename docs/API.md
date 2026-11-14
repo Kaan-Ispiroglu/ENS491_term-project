@@ -21,6 +21,8 @@ JSON over HTTPS; field names are camelCase and match `web/src/data/types.ts`. Wi
 
 `ProjectSummary` = `{id, topic, goal, window, status, dims, createdOn, builtOn?, coverage, coverageEstimated?, paperCount, gapCount, openGapCount, sinceLastVisit, demo}`.
 
+`Paper.titleOnly?: boolean` is true for a paper that has no abstract and was placed from its title alone (its quotes are from the title); the client shows a "Title only" tag and counts them itself. Such papers are left out of the coverage figure.
+
 `coverage` is an upper bound on the share of the field's papers (those with an abstract) that the searches found: the lowest of a citation-list recall and two overlap estimates. `coverageEstimated` is `false` when none could be computed; `coverage` is then a low working value (0.25) and the UI shows "could not be estimated". `Project` carries the same two fields.
 
 ### Build events (SSE)

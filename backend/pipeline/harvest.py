@@ -9,7 +9,9 @@ of the same dimension combinations that A searches with as keywords.
 
 Results without an abstract but with a DOI wait in `Harvest.pending`; their
 abstracts are fetched from Semantic Scholar (if keyed) and Crossref, and the
-paper then joins the harvest as if OpenAlex had returned it.
+paper then joins the harvest as if OpenAlex had returned it. What is still without an abstract
+afterwards is not thrown away if the field cites it: the most cited ones (at most `title_only_max()`)
+are kept as title-only papers and placed from their titles (docs/IMPLEMENTATION_SPEC.md P5).
 """
 
 from __future__ import annotations
@@ -46,6 +48,14 @@ def abstract_fill_max() -> int:
         return max(0, int(os.environ.get("ABSTRACT_FILL_MAX", "400")))
     except ValueError:
         return 400
+
+def title_only_max() -> int:
+    """Most papers without an abstract kept to be placed from their titles (harvest and citation list together)."""
+    try:
+        return max(0, int(os.environ.get("TITLE_ONLY_MAX", "200")))
+    except ValueError:
+        return 200
+
 
 QUERY_SCHEMA = {
     "type": "object",
@@ -159,9 +169,12 @@ def _in_window(p: dict[str, Any], window: tuple[int, int], until: str | None) ->
     return p["publicationDate"] <= until
 
 
-def paper_doc(project_id: str, p: dict[str, Any], channel: str, query: str | None = None) -> dict[str, Any]:
-    """The stored document for a normalised paper that has an abstract."""
-    return {
+def paper_doc(
+    project_id: str, p: dict[str, Any], channel: str, query: str | None = None, title_only: bool = False
+) -> dict[str, Any]:
+    """The stored document for a normalised paper. A title-only paper is stored with an empty abstract
+    (`abstractSource: "none"`) and is placed from its title alone."""
+    doc = {
         "_id": f"{project_id}:{p['id']}",
         "projectId": project_id,
         "id": p["id"],
@@ -174,8 +187,8 @@ def paper_doc(project_id: str, p: dict[str, Any], channel: str, query: str | Non
         "citations": p.get("citations", 0),
         "openAccess": p.get("openAccess", False),
         "doi": p.get("doi", ""),
-        "abstract": p["abstract"],
-        "abstractSource": p.get("abstractSource", "openalex"),
+        "abstract": "" if title_only else p["abstract"],
+        "abstractSource": "none" if title_only else p.get("abstractSource", "openalex"),
         "referencedWorks": p.get("referencedWorks", []),
         "channels": [channel],
         "queries": [query] if query else [],
@@ -183,6 +196,9 @@ def paper_doc(project_id: str, p: dict[str, Any], channel: str, query: str | Non
         "relevanceWhy": None,
         "facets": {},
     }
+    if title_only:
+        doc["titleOnly"] = True
+    return doc
 
 
 class Harvest:
@@ -192,6 +208,9 @@ class Harvest:
         # work id -> {"paper": normalised paper, "hits": [(channel, query)]} for results waiting on an abstract
         self.pending: dict[str, dict[str, Any]] = {}
         self.lacking: set[str] = set()  # every id that came back without an abstract
+        # Same shape as `pending`, for results with no abstract and no DOI: nothing to look up, but a
+        # title can still place them.
+        self.bare: dict[str, dict[str, Any]] = {}
         self.filled = 0
         self.lookups = 0
         self.tried: set[str] = set()
@@ -205,8 +224,9 @@ class Harvest:
             p = {**p, "citations": citations_as_of(p, ctx.until)}
         if not p.get("abstract", "").strip():
             self.lacking.add(p["id"])
-            if p.get("doi") and p["id"] not in self.papers:
-                entry = self.pending.setdefault(p["id"], {"paper": p, "hits": []})
+            if p["id"] not in self.papers:
+                held = self.pending if p.get("doi") else self.bare
+                entry = held.setdefault(p["id"], {"paper": p, "hits": []})
                 if (channel, query) not in entry["hits"]:
                     entry["hits"].append((channel, query))
             return False
@@ -214,6 +234,7 @@ class Harvest:
         if existing is None:
             if "abstractSource" not in p:  # OpenAlex had it after all (another result lacked it)
                 self.pending.pop(p["id"], None)
+                self.bare.pop(p["id"], None)
                 self.lacking.discard(p["id"])
             self.papers[p["id"]] = paper_doc(ctx.project_id, p, channel, query)
             return True
@@ -292,6 +313,23 @@ class Harvest:
             for channel, query in e["hits"]:
                 self.add(paper, channel, query)
 
+    def keep_title_only(self) -> int:
+        """Keep the most cited results that still have no abstract, up to `title_only_max()`, as title-only
+        papers. Returns how many were kept. Call after the last `fill_abstracts` and after `prune`, so the
+        cap on papers with abstracts does not take them."""
+        waiting = [e for pid, e in {**self.bare, **self.pending}.items() if pid not in self.papers]
+        waiting.sort(key=lambda e: (-(e["paper"].get("citations") or 0), e["paper"]["id"]))
+        for e in waiting[: title_only_max()]:
+            (channel, query), *rest = e["hits"]
+            doc = paper_doc(self.ctx.project_id, e["paper"], channel, query, title_only=True)
+            for ch, q in rest:
+                if ch not in doc["channels"]:
+                    doc["channels"].append(ch)
+                if q and q not in doc["queries"]:
+                    doc["queries"].append(q)
+            self.papers[doc["id"]] = doc
+        return min(len(waiting), title_only_max())
+
     def count_channel(self, ch: str) -> int:
         return sum(1 for d in self.papers.values() if ch in d["channels"])
 
@@ -350,6 +388,8 @@ async def run(ctx: StageContext) -> None:
     await h.fill_abstracts()
 
     h.prune(int(1.5 * target))
+    with_abstract = len(h.papers)
+    title_only = h.keep_title_only()
     ctx.db.papers.delete_many({"projectId": ctx.project_id, "_id": {"$nin": [d["_id"] for d in h.papers.values()]}})
     h.flush()
     await ctx.count(found=len(h.papers))
@@ -357,9 +397,14 @@ async def run(ctx: StageContext) -> None:
     if h.filled:
         await ctx.log(f"Found abstracts for {h.filled} of {len(h.lacking)} papers that lacked one")
     unfilled = len(h.lacking) - h.filled
-    if unfilled:
-        await ctx.log(f"Set aside {unfilled} results that have no abstract")
-    await ctx.log(f"Collected {len(h.papers)} papers with abstracts")
+    if title_only:
+        await ctx.log(
+            f"Kept {title_only} frequently cited papers that have no abstract; they will be placed from "
+            "their titles where the title allows"
+        )
+    if unfilled - title_only > 0:
+        await ctx.log(f"Set aside {unfilled - title_only} results that have no abstract")
+    await ctx.log(f"Collected {with_abstract} papers with abstracts")
 
 
 async def snowball(ctx: StageContext, h: Harvest) -> None:

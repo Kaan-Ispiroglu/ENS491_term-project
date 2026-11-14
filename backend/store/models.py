@@ -52,6 +52,8 @@ class Paper(Model):
     facets: dict[DimId, ValueId]
     # Further values of a dimension the paper also states (the main one is in `facets`).
     also_facets: dict[DimId, list[ValueId]] | None = None
+    # No abstract was available: the paper is placed from its title alone.
+    title_only: bool | None = None
 
 
 class Quote(Model):

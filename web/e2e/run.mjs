@@ -85,6 +85,7 @@ await page.click('text=Open the map');
 await page.waitForSelector('.fm-cell');
 await page.waitForTimeout(1000);
 await shot('3-map');
+await page.waitForSelector('[data-testid="title-only-note"]:has-text("placed from their titles because no abstract is available")');
 await page.click('.gaprow >> nth=0');
 await page.click('button:has-text("Challenge")');
 await page.fill('#doi', '10.1000/xyz123');

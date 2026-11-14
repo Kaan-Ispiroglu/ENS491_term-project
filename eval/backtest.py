@@ -37,7 +37,7 @@ from backend.pipeline import extract as extract_mod
 from backend.pipeline import recheck, tribunal
 from backend.pipeline.base import StageContext, dim_value_label
 from backend.pipeline.confidence import gap_probability, load_likelihood, p_before_check
-from backend.pipeline.harvest import year_bands
+from backend.pipeline.harvest import title_only_max, year_bands
 from backend.sources.openalex import get_openalex
 from backend.store.mongo import get_db
 from eval import metrics
@@ -604,6 +604,8 @@ def plan(ep: Episode, horizon_months: int, baselines: list[str], ablations: list
     harvest_oa = s.max_subqueries * bands * 2 + 20 + math.ceil(20 * 15 / 50) + cited_oa
     harvest_llm = 1 + cited_llm
     map_llm = math.ceil(found / 20) + math.ceil(relevant / 10)
+    # Papers without an abstract (up to TITLE_ONLY_MAX) are screened and read from their titles too.
+    map_llm += math.ceil(title_only_max() / 20) + math.ceil(title_only_max() / 10)
     # Detection also reads again the papers that state one value of a candidate combination
     # (about 225 questions, 8 per call, on a 277-paper map). The prior-work check screens its
     # candidates (2 calls per gap) asks half-matching ones about the other value (about 2) and confirms the assigned side of closing ones (2).

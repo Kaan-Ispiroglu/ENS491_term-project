@@ -26,13 +26,13 @@ log = logging.getLogger(__name__)
 
 COLLECTIONS: dict[str, str] = {
     "projects": "_id=id, userId, topic, goal, window[2], status, dims[{id, name, values[{id, label, kind?}]}], implausible[] (legacy; converted to gaps with setAside), restored[] (gap ids never set aside again), createdOn, builtOn?, "
-    "coverage (float), coverageDetail{a, b, both, union, estimate, low, high, n, coverageLow, coverageHigh, method, recall, stratified, pooled, estimated, citationList}, citationList{k, listed, listedRelevant, foundBySearch, added, addedRelevant, noAbstract}, extraction (r), seed, demo, sinceLastVisit[], lastBuildId?, exclude[], conversation{...}, "
+    "coverage (float), coverageDetail{a, b, both, union, estimate, low, high, n, coverageLow, coverageHigh, method, recall, stratified, pooled, estimated, citationList}, citationList{k, listed, listedRelevant, foundBySearch, added, addedRelevant, noAbstract, titleOnly}, extraction (r), seed, demo, sinceLastVisit[], lastBuildId?, exclude[], conversation{...}, "
     "pendingSplit{dimId, valueId, label, into[{id, label}]}",
     "papers": "_id='{projectId}:{workId}', projectId, id (OpenAlex W id), title, authors (display string), "
     "authorList[], year, publicationDate, venue, citations, openAccess, doi, abstract, referencedWorks[], channels[] "
     "('A' keyword, 'B' semantic, 'S' snowball), queries[], relevant (bool|None), relevanceWhy, "
     "facets{dimId: valueId}, facetEvidence{dimId: {text, span[2]}}, alsoFacets{dimId: [valueId]}, alsoEvidence{dimId: {valueId: {text, span[2]}}}, claims[{text, span}], "
-    "limitations[{text, span}], extractedAt?, abstractSource (openalex|crossref|semanticscholar)",
+    "limitations[{text, span}], extractedAt?, abstractSource (openalex|crossref|semanticscholar|none), titleOnly? (true: no abstract, placed from the title)",
     "gaps": "_id=id, projectId, + every field of the Gap model (camelCase), cells2d (bool), watched (bool), "
     "dismissed (reason|None), rank (float), scores{neighbour, factorization}, tribunal{queries[], candidates[{id, title, authors, year, doi, facets, match}], checkedAt}, "
     "report{writtenAt, evidenceCount}, watch{lastCheckedAt, seen[]}",

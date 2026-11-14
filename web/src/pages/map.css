@@ -351,6 +351,12 @@
   color: var(--ink-3);
 }
 
+.paper-tag {
+  font-variant: small-caps;
+  letter-spacing: 0.04em;
+  font-style: italic;
+}
+
 .inspector-more {
   font-family: var(--f-read);
   font-style: italic;

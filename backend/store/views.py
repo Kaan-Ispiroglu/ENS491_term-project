@@ -23,6 +23,7 @@ def paper_view(doc: dict[str, Any]) -> dict[str, Any]:
             open_access=bool(doc.get("openAccess")),
             facets=doc.get("facets") or {},
             also_facets=doc.get("alsoFacets") or None,
+            title_only=True if doc.get("titleOnly") else None,
         )
     )
 

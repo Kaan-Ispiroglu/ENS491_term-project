@@ -25,6 +25,8 @@ from backend.pipeline.base import StageContext, find_span, now, sentence_span
 
 log = logging.getLogger(__name__)
 
+TITLE_ONLY_REASON = "title only, not enough to place"
+NO_ABSTRACT = "(no abstract available)"
 BATCH_SIZE = 10
 CONCURRENCY = 4
 MAX_CLAIMS = 5
@@ -77,6 +79,8 @@ For every paper listed, return one entry with its number n.
   quote; the first is the main one.
 - claims: the paper's main findings, each copied verbatim from the text.
 - limitations: weaknesses, limitations or future-work admissions the authors state, each copied verbatim.
+A paper whose abstract is given as "(no abstract available)" has only its title: give facets quoted from the
+title, and no claims and no limitations.
 Never paraphrase a quote. Never invent text. Leave a list empty when the text has nothing to give.
 """
 
@@ -93,7 +97,7 @@ def _prompt(dims: list[dict[str, Any]], papers: list[dict[str, Any]], topic: str
         lines += [f"  VALUE {v['id']} | {v['label']}" for v in d["values"]]
     lines += ["", "Papers:"]
     for n, p in enumerate(papers, 1):
-        lines += [f"### PAPER {n}", f"TITLE: {p.get('title') or ''}", f"ABSTRACT: {p.get('abstract') or ''}", ""]
+        lines += [f"### PAPER {n}", f"TITLE: {p.get('title') or ''}", f"ABSTRACT: {(p.get('abstract') or '').strip() or NO_ABSTRACT}", ""]
     return "\n".join(lines)
 
 
@@ -125,6 +129,8 @@ def _verify(dims: list[dict[str, Any]], paper: dict[str, Any], entry: dict[str, 
             out["alsoFacets"].setdefault(dim, []).append(value)
             out["alsoEvidence"].setdefault(dim, {})[value] = ev
     for key, cap in (("claims", MAX_CLAIMS), ("limitations", MAX_LIMITATIONS)):
+        if paper.get("titleOnly"):  # nothing is extracted from a title but where it places the paper
+            break
         seen: set[tuple[int, int]] = set()
         for c in entry.get(key) or []:
             span = find_span(text, c.get("text") or "")
@@ -221,13 +227,23 @@ async def run(ctx: StageContext) -> None:
     papers = ctx.relevant_papers()
     placed = 0
     mapped = 0
+    from_titles = 0
+    dropped_titles = 0
 
     async def save(start: int, res: list[dict[str, Any]], _stats: dict[str, int]) -> None:
-        nonlocal placed, mapped
+        nonlocal placed, mapped, from_titles, dropped_titles
         stamp = now()
         for p, r in zip(papers[start : start + len(res)], res):
             fields = {k: v for k, v in r.items() if k != "readFailed"}
+            if p.get("titleOnly") and len(r["facets"]) < 2:
+                # A title is thin evidence: keep the paper only if it lands on the map with quoted evidence.
+                fields.update(relevant=False, relevanceWhy=TITLE_ONLY_REASON)
+                dropped_titles += 1
+            elif p.get("titleOnly"):
+                from_titles += 1
             ctx.db.papers.update_one({"_id": p["_id"]}, {"$set": {**fields, "extractedAt": stamp}})
+            if fields.get("relevant") is False:
+                continue
             placed += bool(r["facets"])
             mapped += len(r["facets"]) >= 2
         await ctx.count(mapped=mapped)
@@ -244,3 +260,8 @@ async def run(ctx: StageContext) -> None:
         else ""
     )
     await ctx.log(f"Placed {placed} papers on your dimensions{tail}")
+    if from_titles or dropped_titles:
+        await ctx.log(
+            f"{from_titles} papers without an abstract were placed from their titles; "
+            f"{dropped_titles} more were left out because the title did not say enough"
+        )

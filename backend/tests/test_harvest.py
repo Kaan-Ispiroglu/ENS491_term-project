@@ -91,7 +91,8 @@ def test_harvest_respects_window_and_until():
     assert papers and all(2021 <= p["year"] <= 2024 for p in papers.values())
 
 
-def test_harvest_skips_missing_abstracts(fake_openalex):
+def test_harvest_skips_missing_abstracts_when_title_only_is_off(fake_openalex, monkeypatch):
+    monkeypatch.setenv("TITLE_ONLY_MAX", "0")
     fake_openalex.corpus[0]["abstract"] = ""
     gone = fake_openalex.corpus[0]["id"]
     ctx, events = make_ctx()
@@ -116,7 +117,8 @@ def test_year_bands():
     assert harvest.year_bands((2024, 2024)) == [(2024, 2024)]
 
 
-def test_fill_keeps_exact_text_and_source(fake_openalex):
+def test_fill_keeps_exact_text_and_source(fake_openalex, monkeypatch):
+    monkeypatch.setenv("TITLE_ONLY_MAX", "0")  # the old behaviour: what stays unfilled is set aside
     ids = blank_harvested(fake_openalex, 5)
     dois = {i: fake_openalex.by_id[i]["doi"] for i in ids}
     set_crossref(FakeCrossref({dois[i]: f"{LONG} Paper {i}." for i in ids[:4]}))  # the fifth has none
@@ -133,7 +135,8 @@ def test_fill_keeps_exact_text_and_source(fake_openalex):
     assert any(t == "Set aside 1 results that have no abstract" for t in logs)
 
 
-def test_fill_rejects_short_abstracts(fake_openalex):
+def test_fill_rejects_short_abstracts(fake_openalex, monkeypatch):
+    monkeypatch.setenv("TITLE_ONLY_MAX", "0")  # the old behaviour: what stays unfilled is set aside
     ids = blank_harvested(fake_openalex, 2)
     set_crossref(FakeCrossref({fake_openalex.by_id[i]["doi"]: "Too short." for i in ids}))
     ctx, _ = make_ctx()
@@ -146,6 +149,7 @@ def test_fill_respects_the_lookup_cap(fake_openalex, monkeypatch):
     crossref = FakeCrossref({fake_openalex.by_id[i]["doi"]: LONG for i in ids})
     set_crossref(crossref)
     monkeypatch.setenv("ABSTRACT_FILL_MAX", "2")
+    monkeypatch.setenv("TITLE_ONLY_MAX", "0")
     ctx, events = make_ctx()
     asyncio.run(harvest.run(ctx))
     assert len(crossref.calls) == 2
@@ -153,7 +157,8 @@ def test_fill_respects_the_lookup_cap(fake_openalex, monkeypatch):
     assert any(d["text"] == "Set aside 4 results that have no abstract" for k, d in events if k == "log")
 
 
-def test_fill_failures_do_not_break_harvest(fake_openalex):
+def test_fill_failures_do_not_break_harvest(fake_openalex, monkeypatch):
+    monkeypatch.setenv("TITLE_ONLY_MAX", "0")  # the old behaviour: what stays unfilled is set aside
     ids = blank_harvested(fake_openalex, 3)
     dois = [fake_openalex.by_id[i]["doi"] for i in ids]
     set_crossref(FakeCrossref({dois[0]: LONG}, broken=dois[1:]))
@@ -171,7 +176,9 @@ def test_fill_skips_papers_without_doi(fake_openalex):
     set_crossref(crossref)
     ctx, _ = make_ctx()
     asyncio.run(harvest.run(ctx))
-    assert ids[0] not in stored(ctx) and ids[1] in stored(ctx)
+    got = stored(ctx)
+    # No DOI, nothing to look up: the paper is kept for its title instead of an abstract.
+    assert got[ids[0]]["titleOnly"] and got[ids[0]]["abstract"] == "" and got[ids[1]].get("titleOnly") is None
     assert "" not in crossref.calls
 
 

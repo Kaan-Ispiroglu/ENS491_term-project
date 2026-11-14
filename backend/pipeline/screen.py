@@ -8,7 +8,7 @@ from typing import Any
 
 from backend.llm.prompts import system
 from backend.pipeline.base import StageContext, citations_as_of
-from backend.pipeline.harvest import _in_window, gather_bounded, paper_doc
+from backend.pipeline.harvest import _in_window, gather_bounded, paper_doc, title_only_max
 
 log = logging.getLogger(__name__)
 
@@ -42,16 +42,23 @@ SCHEMA = {
 _SYSTEM = """
 Decide for each numbered paper whether it is about the research topic: its main subject is the topic,
 not merely a passing mention or a shared general technique. If the prompt lists kinds of papers to leave
-out, papers of those kinds are not relevant. Judge only from the title and abstract.
+out, papers of those kinds are not relevant. Judge only from the title and abstract. When a paper has no
+abstract, judge from the title alone and answer relevant only if the title itself shows the topic.
 Return one result per paper with its number as "id", a boolean "relevant", and a "why" of at most
 one short sentence.
 """
 
 
+NO_ABSTRACT = "(no abstract available)"
+
+
+def _body(p: dict[str, Any]) -> str:
+    text = (p.get("abstract") or "")[:ABSTRACT_CHARS]
+    return text if text.strip() else NO_ABSTRACT
+
+
 def _prompt(ctx: StageContext, batch: list[dict[str, Any]]) -> str:
-    items = "\n\n".join(
-        f"[{i}] {p['title']}\n{p['abstract'][:ABSTRACT_CHARS]}" for i, p in enumerate(batch)
-    )
+    items = "\n\n".join(f"[{i}] {p['title']}\n{_body(p)}" for i, p in enumerate(batch))
     exclude = [str(x) for x in ctx.project.get("exclude") or [] if str(x).strip()]
     left_out = f"Not relevant: papers of these kinds, even on the topic: {'; '.join(exclude)}\n" if exclude else ""
     return f"Topic: {ctx.project['topic']}\nGoal: {ctx.project.get('goal') or ''}\n{left_out}\nPapers:\n\n{items}"
@@ -95,14 +102,22 @@ async def add_cited_works(ctx: StageContext) -> None:
     fetched, kept if in the window and readable (have an abstract), and screened like any paper.
     Papers added by an earlier, interrupted run are counted again and not inserted twice, and are
     left out of the citation counts so a rerun sees the same list.
+
+    Works without an abstract are kept as title-only papers (placed from their titles in the extract
+    stage) in list order, while the project holds fewer than `title_only_max()` of them; `noAbstract`
+    counts those not kept. Title-only papers are left out of every recall figure: `listedRelevant` and
+    `foundBySearch` refer to papers with abstracts, and `listed` counts every work on the list.
     """
-    base = [p for p in ctx.relevant_papers() if set(p.get("channels") or []) - {"C"}]
+    base = [
+        p for p in ctx.relevant_papers()
+        if set(p.get("channels") or []) - {"C"} and not p.get("titleOnly")
+    ]
     k = max(CITED_MIN_K, round(len(base) / CITED_PAPERS_PER_K))
     cited = Counter(w for p in base for w in set(p.get("referencedWorks") or []))
     ranked = sorted((w for w, n in cited.items() if n >= k), key=lambda w: (-cited[w], w))[:CITED_CAP]
     if not ranked:
         ctx.update_project(citationList={"k": k, "listed": 0, "listedRelevant": 0, "foundBySearch": 0,
-                                         "added": 0, "addedRelevant": 0, "noAbstract": 0})
+                                         "added": 0, "addedRelevant": 0, "noAbstract": 0, "titleOnly": 0})
         return
     have = {p["id"]: p for p in ctx.papers({"id": {"$in": ranked}})}
     missing = [w for w in ranked if w not in have]
@@ -117,8 +132,11 @@ async def add_cited_works(ctx: StageContext) -> None:
     if ctx.until:
         inside = [{**p, "citations": citations_as_of(p, ctx.until)} for p in inside]
     readable = {p["id"]: p for p in inside if (p.get("abstract") or "").strip()}
-    no_abstract = len(inside) - len(readable)
+    room = max(0, title_only_max() - len(ctx.papers({"titleOnly": True}, id=1)))
+    bare = [p for p in sorted(inside, key=lambda p: ranked.index(p["id"])) if p["id"] not in readable]
+    no_abstract = len(bare) - min(room, len(bare))
     docs = [paper_doc(ctx.project_id, p, "C") for p in readable.values()]
+    docs += [paper_doc(ctx.project_id, p, "C", title_only=True) for p in bare[:room]]
     for d in docs:
         ctx.db.papers.update_one({"_id": d["_id"]}, {"$setOnInsert": {k: v for k, v in d.items() if k != "_id"}}, upsert=True)
     verdicts: dict[str, tuple[bool, str]] = {}
@@ -128,24 +146,31 @@ async def add_cited_works(ctx: StageContext) -> None:
         relevant, why = verdicts.get(d["id"], (False, "not screened"))
         ctx.db.papers.update_one({"_id": d["_id"]}, {"$set": {"relevant": relevant, "relevanceWhy": why}})
 
-    listed = ctx.papers({"id": {"$in": ranked}})
+    everything = ctx.papers({"id": {"$in": ranked}})
+    listed = [p for p in everything if not p.get("titleOnly")]
+    title_only = len(everything) - len(listed)
     relevant_listed = [p for p in listed if p.get("relevant")]
     # Papers an earlier run of this stage inserted still carry channel C and nothing else.
     added = [p for p in listed if p.get("channels") == ["C"]]
     added_relevant = sum(1 for p in added if p.get("relevant"))
     ctx.update_project(citationList={
         "k": k,
-        "listed": len(listed) + no_abstract,
+        "listed": len(everything) + no_abstract,
         "listedRelevant": len(relevant_listed),
         "foundBySearch": sum(1 for p in relevant_listed if {"A", "B"} & set(p.get("channels") or [])),
         "added": len(added),
         "addedRelevant": added_relevant,
         "noAbstract": no_abstract,
+        "titleOnly": title_only,
     })
     if added:
         await ctx.log(
             f"Added {len(added)} papers that the papers on your topic cite often and the searches had missed; "
             f"{added_relevant} of them are about your topic"
+        )
+    if title_only:
+        await ctx.log(
+            f"{title_only} frequently cited papers have no abstract; they will be placed from their titles where the title allows"
         )
     if no_abstract:
         await ctx.log(f"{no_abstract} frequently cited papers have no abstract available and could not be read")

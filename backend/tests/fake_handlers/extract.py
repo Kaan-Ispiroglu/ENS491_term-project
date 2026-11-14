@@ -22,7 +22,8 @@ def _parse(prompt: str):
     for block in prompt.split("### PAPER ")[1:]:
         n, rest = block.split("\n", 1)
         title, _, abstract = rest.partition("\nABSTRACT: ")
-        papers.append((int(n), title.removeprefix("TITLE: "), abstract.strip()))
+        abstract = "" if abstract.strip() == "(no abstract available)" else abstract.strip()
+        papers.append((int(n), title.removeprefix("TITLE: "), abstract))
     return dims, papers
 
 

@@ -105,7 +105,10 @@ def split_by_fill(
 
     `papers` should be every relevant paper, not only those on the map: being on the map already
     requires two stated values, which would inflate the share (to 100% on a two-dimension map).
+    Papers placed from their titles alone (`titleOnly`) are left out here: a title says less than an
+    abstract, so counting them would understate how often a dimension is stated.
     """
+    papers = [p for p in papers if not p.get("titleOnly")]
     usable, sparse = [], []
     for d in dims:
         share = sum(1 for p in papers if (p.get("facets") or {}).get(d["id"])) / len(papers) if papers else 0.0
@@ -275,6 +278,7 @@ async def reread_cells(
     placed. `asked` remembers (paper, dim, value) questions so that none is put twice. A cell's
     `reread` count grows by the papers considered.
     """
+    relevant = [p for p in relevant if not p.get("titleOnly")]  # a title has nothing more to read
     todo: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for c in cells:
         n = 0

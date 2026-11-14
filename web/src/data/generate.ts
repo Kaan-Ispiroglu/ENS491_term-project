@@ -114,6 +114,9 @@ export function generatePapers(spec: PaperSpec): Paper[] {
       openAccess: r() > 0.32,
       facets,
       ...secondary(r, spec, facets),
+      // A few demo papers are placed from their titles, so the "Title only" tag shows in demo mode.
+      // Decided by position, not by the random stream, so every other demo value stays as it was.
+      ...(papers.length % 40 === 11 ? { titleOnly: true } : {}),
     });
   }
   return papers;

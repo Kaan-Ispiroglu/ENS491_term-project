@@ -111,7 +111,8 @@ def test_citation_list_k_grows_and_is_capped():
     assert _cl(ctx)["k"] == 4 and _cl(ctx)["listed"] == 300
 
 
-def test_citation_list_skips_known_window_and_missing_abstract():
+def test_citation_list_skips_known_window_and_missing_abstract(monkeypatch):
+    monkeypatch.setenv("TITLE_ONLY_MAX", "0")
     ctx, events = make_ctx(until="2025-06-30")
     ctx.openalex = ScriptedWorks([
         _work("OLD", year=2015, date="2015-01-01"),
@@ -131,7 +132,7 @@ def test_citation_list_skips_known_window_and_missing_abstract():
     assert ctx.db.papers.find_one({"_id": "p1:NOABS"}) is None
     cl = _cl(ctx)
     # listed: KNOWN + OK in window with abstract + NOABS (in window, unreadable) = 3
-    assert cl == {"k": 3, "listed": 3, "listedRelevant": 2, "foundBySearch": 1, "added": 1, "addedRelevant": 1, "noAbstract": 1}
+    assert cl == {"k": 3, "listed": 3, "listedRelevant": 2, "foundBySearch": 1, "added": 1, "addedRelevant": 1, "noAbstract": 1, "titleOnly": 0}
     logs = [d["text"] for k, d in events if k == "log"]
     assert "1 frequently cited papers have no abstract available and could not be read" in logs
 
@@ -148,7 +149,8 @@ def test_citation_list_added_papers_are_screened():
     assert cl["added"] == 2 and cl["addedRelevant"] == 1 and cl["listedRelevant"] == 1
 
 
-def test_citation_list_is_idempotent():
+def test_citation_list_is_idempotent(monkeypatch):
+    monkeypatch.setenv("TITLE_ONLY_MAX", "0")
     ctx, _ = make_ctx()
     ctx.openalex = ScriptedWorks([_work("X1"), _work("NOABS", abstract="")])
     _seed(ctx, 3, [["X1", "NOABS"]] * 3)

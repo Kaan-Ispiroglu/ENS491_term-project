@@ -108,7 +108,8 @@ def stratified(papers: list[dict[str, Any]]) -> dict[str, Any] | None:
 
 
 async def run(ctx: StageContext) -> None:
-    relevant = ctx.relevant_papers()
+    # Papers placed from their titles have no abstract, and the figure is about papers that do.
+    relevant = [p for p in ctx.relevant_papers() if not p.get("titleOnly")]
     a = {p["_id"] for p in relevant if "A" in (p.get("channels") or [])}
     b = {p["_id"] for p in relevant if "B" in (p.get("channels") or [])}
     pooled = chapman(len(a), len(b), len(a & b))
