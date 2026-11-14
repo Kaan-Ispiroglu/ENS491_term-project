@@ -18,5 +18,5 @@ knowledge_base/
 node_modules/
 web/dist/
 .pytest_cache/
-data/
+/data/
 web/tsconfig.tsbuildinfo
