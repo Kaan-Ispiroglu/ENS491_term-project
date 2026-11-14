@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Icon } from '../components/Icon';
-import { slug } from '../data/generate';
+import { slug, valueKind } from '../data/generate';
 import { pendingView } from '../components/Pending';
 import { useStore } from '../data/store';
 import { useProject } from '../data/useProject';
-import type { Dimension } from '../data/types';
+import type { Dimension, ValueKind } from '../data/types';
 import { NotFound } from './NotFound';
 import './scope.css';
 
@@ -117,6 +117,22 @@ export function Scope() {
                       })
                     }
                   />
+                  <select
+                    className="value-kind"
+                    value={valueKind(v)}
+                    aria-label={`What kind of value ${v.label || k + 1} is`}
+                    title="Only values that are a choice are used to look for unstudied combinations"
+                    onChange={(e) =>
+                      edit(i, (x) => {
+                        x.values[k].kind = e.target.value as ValueKind;
+                        return x;
+                      })
+                    }
+                  >
+                    <option value="choice">A choice</option>
+                    <option value="catchall">Groups several cases</option>
+                    <option value="absence">Describes something missing</option>
+                  </select>
                   <button
                     className="value-remove"
                     aria-label={`Remove ${v.label}`}

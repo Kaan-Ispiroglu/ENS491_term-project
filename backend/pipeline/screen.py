@@ -7,7 +7,7 @@ from collections import Counter
 from typing import Any
 
 from backend.llm.prompts import system
-from backend.pipeline.base import StageContext
+from backend.pipeline.base import StageContext, citations_as_of
 from backend.pipeline.harvest import _in_window, gather_bounded, paper_doc
 
 log = logging.getLogger(__name__)
@@ -114,6 +114,8 @@ async def add_cited_works(ctx: StageContext) -> None:
             log.warning("citation list skipped: %s", e)
             return
     inside = [p for p in fetched if _in_window(p, ctx.window, ctx.until)]
+    if ctx.until:
+        inside = [{**p, "citations": citations_as_of(p, ctx.until)} for p in inside]
     readable = {p["id"]: p for p in inside if (p.get("abstract") or "").strip()}
     no_abstract = len(inside) - len(readable)
     docs = [paper_doc(ctx.project_id, p, "C") for p in readable.values()]

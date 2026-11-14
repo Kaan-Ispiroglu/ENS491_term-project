@@ -21,7 +21,7 @@ import os
 from typing import Any, Awaitable, Iterable, TypeVar
 
 from backend.llm.prompts import system
-from backend.pipeline.base import StageContext
+from backend.pipeline.base import StageContext, citations_as_of
 from backend.sources.crossref import get_crossref
 from backend.sources.openalex import OpenAlexError
 from backend.sources.semantic_scholar import get_semantic_scholar
@@ -151,7 +151,12 @@ async def write_descriptions(ctx: StageContext, queries: list[str]) -> list[str]
 def _in_window(p: dict[str, Any], window: tuple[int, int], until: str | None) -> bool:
     if not (window[0] <= (p.get("year") or 0) <= window[1]):
         return False
-    return not (until and p.get("publicationDate") and p["publicationDate"] > until)
+    if not until:
+        return True
+    if not p.get("publicationDate"):
+        # No date: it may be from after the cutoff, so a paper from the cutoff year or later is dropped.
+        return (p.get("year") or 0) < int(until[:4])
+    return p["publicationDate"] <= until
 
 
 def paper_doc(project_id: str, p: dict[str, Any], channel: str, query: str | None = None) -> dict[str, Any]:
@@ -196,6 +201,8 @@ class Harvest:
         ctx = self.ctx
         if not _in_window(p, ctx.window, ctx.until):
             return False
+        if ctx.until:  # written once, so every later use of the count is already as of the cutoff
+            p = {**p, "citations": citations_as_of(p, ctx.until)}
         if not p.get("abstract", "").strip():
             self.lacking.add(p["id"])
             if p.get("doi") and p["id"] not in self.papers:

@@ -16,7 +16,7 @@ from datetime import date
 from typing import Any
 
 from backend.llm.prompts import system
-from backend.pipeline.base import tokens
+from backend.pipeline.base import tokens, value_kind
 from backend.pipeline.detect import MIN_DIM_FILL
 from backend.pipeline.extract import extract_papers
 from backend.pipeline.scope import normalise, propose_dimensions, slug
@@ -565,6 +565,13 @@ async def build_summary(llm, openalex, state: dict[str, Any]) -> dict[str, Any]:
         estimated = None
     if estimated is not None and estimated < THIN_MAP:
         notes.append(f"About {estimated:,} papers match: the map will be thin." if estimated else "No papers match in these years: widen the topic or the years.")
+    for d in dims:
+        for v in d["values"]:
+            if value_kind(v) != "choice":
+                what = "describes something missing" if value_kind(v) == "absence" else "groups several cases"
+                notes.append(
+                    f"“{v['label']}” {what}, so it is shown on the map but not used to look for unstudied combinations."
+                )
     sparse = [d for d in dims if fill[d["id"]] < MIN_DIM_FILL]
     for d in sparse:
         notes.append(f"“{d['name']}” is stated in only {round(fill[d['id']] * 100)}% of abstracts; it will not be used to look for gaps.")

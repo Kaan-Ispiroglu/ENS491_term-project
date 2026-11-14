@@ -38,7 +38,7 @@ function Likelihood({ g }: { g: Gap }) {
       <div className="likelihood">
         <h2 className="t-label">Is it still open?</h2>
         <p className="lk-empty">
-          Not checked yet. This gap ranked below the ten that were checked against the literature, so nobody has looked for papers that
+          Not checked yet. This gap ranked below the ones that were checked against the literature, so nobody has looked for papers that
           might already fill it.
         </p>
       </div>

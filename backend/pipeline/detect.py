@@ -12,7 +12,7 @@ from typing import Any
 import numpy as np
 
 from backend.llm.prompts import system
-from backend.pipeline.base import StageContext, dim_name, dim_value_label as _label, find_span, today
+from backend.pipeline.base import StageContext, dim_name, dim_value_label as _label, find_span, today, value_kind
 from backend.pipeline.confidence import UNCHECKED_P
 from backend.pipeline.factorize import factorization_scores
 from backend.pipeline.recheck import ask_value
@@ -161,8 +161,16 @@ def find_cells(
             rows, cols = counts.sum(axis=1), counts.sum(axis=0)
             max_nb = max(1.0, rows.max(), cols.max())
             pred = factorization_scores(counts)
+            # catch-all and absence values stay on the map and in every count above; they are not
+            # directions a study chooses, so they never form a candidate cell.
+            kind_a = {v["id"]: value_kind(v) for v in a["values"]}
+            kind_b = {v["id"]: value_kind(v) for v in b["values"]}
             for va, ra in ia.items():
+                if kind_a[va] != "choice":
+                    continue
                 for vb, cb in ib.items():
+                    if kind_b[vb] != "choice":
+                        continue
                     if counts[ra, cb] > 0 or tot_a[va] < MIN_VALUE_PAPERS or tot_b[vb] < MIN_VALUE_PAPERS:
                         continue
                     if frozenset({(a["id"], va), (b["id"], vb)}) in known:
@@ -202,8 +210,12 @@ def find_cells(
     return cells
 
 
-async def filter_implausible(ctx: StageContext, cells: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
-    """One batched model call over the top cells; failures keep everything."""
+async def filter_implausible(ctx: StageContext, cells: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """One batched model call over the top cells; failures flag nothing.
+
+    Returns (kept, flagged). Flagged cells are not removed from the project: `run` stores them as gaps
+    marked `setAside`, so a model's opinion never deletes anything.
+    """
     top = cells[:PLAUSIBILITY_TOP]
     if not top:
         return cells, []
@@ -229,11 +241,13 @@ async def filter_implausible(ctx: StageContext, cells: list[dict[str, Any]]) -> 
     except Exception as e:
         log.warning("plausibility check failed, keeping every combination: %s", e)
         return cells, []
-    dropped = [top[i - 1] for i in sorted(bad)]
-    gone = {id(c) for c in dropped}
-    return [c for c in cells if id(c) not in gone], [
-        {c["dimA"]: c["valA"], c["dimB"]: c["valB"]} for c in dropped
-    ]
+    flagged = [top[i - 1] for i in sorted(bad)]
+    gone = {id(c) for c in flagged}
+    return [c for c in cells if id(c) not in gone], flagged
+
+
+def cell_gap_id(project_id: str, c: dict[str, Any]) -> str:
+    return gap_id(project_id, [(c["dimA"], c["valA"]), (c["dimB"], c["valB"])])
 
 
 def _approx(x: float) -> str:
@@ -443,7 +457,7 @@ def limitation_gap(ctx: StageContext, g: dict[str, Any]) -> dict[str, Any]:
 async def run(ctx: StageContext) -> None:
     relevant = ctx.relevant_papers()
     dims = ctx.dims
-    existing = list(ctx.db.gaps.find({"projectId": ctx.project_id}, {"watched": 1, "dismissed": 1}))
+    existing = list(ctx.db.gaps.find({"projectId": ctx.project_id}, {"watched": 1, "dismissed": 1, "setAside": 1}))
     user_state = {g["_id"]: (bool(g.get("watched")), g.get("dismissed")) for g in existing}
 
     recent_from = ctx.window[1] - 2
@@ -457,7 +471,13 @@ async def run(ctx: StageContext) -> None:
     def on_map() -> list[dict[str, Any]]:
         return [p for p in relevant if len(p.get("facets") or {}) >= 2]
 
-    known = ctx.project.get("implausible") or []
+    # Cells already set aside stay set aside without asking the model again: a legacy
+    # `project.implausible` list (converted here, then cleared) and gaps stored with `setAside`.
+    # A restored gap is never set aside again.
+    restored = set(ctx.project.get("restored") or [])
+    legacy = {frozenset(h.items()) for h in ctx.project.get("implausible") or []}
+    already = {g["_id"] for g in existing if g.get("setAside")}
+    known: list[dict[str, str]] = []
     thin: list[tuple[dict[str, Any], dict[str, Any], float]] = []
     cells = find_cells(on_map(), usable, recent_from, known, thin)
     for a, b, per_cell in thin:
@@ -493,9 +513,20 @@ async def run(ctx: StageContext) -> None:
             else f"Read {len(asked)} abstracts again for a value they had not stated; none covered it"
         )
     papers = on_map()
-    cells, dropped = await filter_implausible(ctx, cells)
-    if dropped:
-        ctx.update_project(implausible=(ctx.project.get("implausible") or []) + dropped)
+    def pre_aside(c: dict[str, Any]) -> bool:
+        gid = cell_gap_id(ctx.project_id, c)
+        if gid in restored:
+            return False
+        return gid in already or frozenset({(c["dimA"], c["valA"]), (c["dimB"], c["valB"])}) in legacy
+
+    aside = [c for c in cells if pre_aside(c)]
+    cells = [c for c in cells if not pre_aside(c)]
+    cells, flagged = await filter_implausible(ctx, cells)
+    aside += [c for c in flagged if cell_gap_id(ctx.project_id, c) not in restored]
+    cells += [c for c in flagged if cell_gap_id(ctx.project_id, c) in restored]
+    cells.sort(key=lambda c: (-c["score"], c["dimA"], c["valA"], c["dimB"], c["valB"]))
+    if ctx.project.get("implausible"):
+        ctx.update_project(implausible=[])
     groups = await group_limitations(ctx, papers)
 
     gaps = [cell_gap(ctx, c) for c in cells] + [limitation_gap(ctx, g) for g in groups]
@@ -503,7 +534,15 @@ async def run(ctx: StageContext) -> None:
     for g in gaps:
         if g["id"] not in seen or g["detectorScore"] > seen[g["id"]]["detectorScore"]:
             seen[g["id"]] = g
-    final = sorted(seen.values(), key=lambda g: (-g["detectorScore"], g["id"]))[:MAX_STORED]
+    kept = sorted(seen.values(), key=lambda g: (-g["detectorScore"], g["id"]))[:MAX_STORED]
+    # Set-aside cells do not compete for the stored places; they follow the kept gaps.
+    set_aside = sorted(
+        (g for g in (cell_gap(ctx, c) for c in aside) if g["id"] not in seen),
+        key=lambda g: (-g["detectorScore"], g["id"]),
+    )
+    for g in set_aside:
+        g["setAside"] = "implausible"
+    final = kept + set_aside
     on = today()
     for g in final:
         g["projectId"] = ctx.project_id
@@ -516,10 +555,11 @@ async def run(ctx: StageContext) -> None:
     ctx.db.gaps.delete_many({"projectId": ctx.project_id})
     if final:
         ctx.db.gaps.insert_many(final)
-    await ctx.count(gaps=len(final))
-    n_cells = sum(g["kind"] == "empty-cell" for g in final)
-    n_lim = len(final) - n_cells
+    await ctx.count(gaps=len(kept))
+    n_cells = sum(g["kind"] == "empty-cell" for g in kept)
+    n_lim = len(kept) - n_cells
     await ctx.log(
         f"Found {n_cells} unstudied combination{'' if n_cells == 1 else 's'} and "
         f"{n_lim} recurring limitation{'' if n_lim == 1 else 's'}"
+        + (f"; {len(set_aside)} set aside as implausible" if set_aside else "")
     )

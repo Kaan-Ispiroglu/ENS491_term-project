@@ -44,7 +44,7 @@ const halluDims: Dimension[] = [
     name: 'Language',
     values: [
       { id: 'en', label: 'English' },
-      { id: 'multi', label: 'Multilingual' },
+      { id: 'multi', label: 'Multilingual', kind: 'catchall' },
       { id: 'lowres', label: 'Low-resource' },
     ],
   },
@@ -393,6 +393,24 @@ const halluGaps: Gap[] = [
     question: 'Not proposed until the gap has been checked.',
     study: { data: '—', method: '—', baseline: '—', metric: '—' },
     detectedOn: '2026-10-22',
+  },
+  {
+    id: 'h11',
+    kind: 'empty-cell',
+    title: 'Citation attribution for translation',
+    claim: 'No paper in the map applies citation attribution to translation. The combination was set aside as implausible and has not been checked for prior work.',
+    cell: { method: 'citation', task: 'translation' },
+    verdict: 'unverified',
+    detectorScore: 0.2,
+    expected: 1.6,
+    feasibility: 0.4,
+    grounds: ['Translation has no source documents to cite, so the combination was set aside.'],
+    warrant: '—',
+    quotes: [],
+    question: 'Not proposed until the gap has been checked.',
+    study: { data: '—', method: '—', baseline: '—', metric: '—' },
+    detectedOn: '2026-10-22',
+    setAside: 'implausible',
   },
 ];
 

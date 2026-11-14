@@ -145,3 +145,45 @@ def test_requests_to_one_model_are_spaced():
     start = time.monotonic()
     run(three())
     assert time.monotonic() - start >= 0.4  # three requests need two gaps
+
+
+class _Resp:
+    def __init__(self, status: int, content: str = ""):
+        self.status_code, self.text, self.headers = status, "bad request", {}
+        self._content = content
+
+    def json(self):
+        return {"choices": [{"message": {"content": self._content}}]}
+
+
+def _compat(monkeypatch, statuses):
+    import httpx
+
+    from backend.llm.router import OpenAICompatible
+
+    seen: list[dict] = []
+
+    class Client:
+        def __init__(self, *a, **k): ...
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+
+        async def post(self, url, headers=None, json=None):
+            seen.append(json)
+            return _Resp(*statuses.pop(0))
+
+    monkeypatch.setattr(httpx, "AsyncClient", Client)
+    return OpenAICompatible(base_url="http://x", api_key="k", model="m", name="p"), seen
+
+
+def test_one_400_turns_structured_output_off_only_if_the_plain_retry_works(monkeypatch):
+    p, seen = _compat(monkeypatch, [(400,), (200, '{"ok": true}')])
+    assert run(p.complete("s", "p", SCHEMA, 0.0)) == '{"ok": true}'
+    assert p.json_schema is False and seen[1]["response_format"] == {"type": "json_object"}
+
+
+def test_400_on_the_plain_retry_too_keeps_structured_output_on(monkeypatch):
+    p, _ = _compat(monkeypatch, [(400,), (400,)])
+    with pytest.raises(LLMError):
+        run(p.complete("s", "p", SCHEMA, 0.0))
+    assert p.json_schema is True

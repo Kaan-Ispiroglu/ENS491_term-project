@@ -31,6 +31,8 @@ def dump(model: BaseModel) -> dict[str, Any]:
 class DimValue(Model):
     id: ValueId
     label: str
+    # "choice" (default) can become a gap; "catchall" groups several/other cases; "absence" is something missing.
+    kind: Literal["choice", "catchall", "absence"] | None = None
 
 
 class Dimension(Model):
@@ -103,6 +105,8 @@ class Gap(Model):
     question: str
     study: StudySketch
     detected_on: str
+    # Flagged by the plausibility check; kept, never checked against prior work, restorable by the user.
+    set_aside: Literal["implausible"] | None = None
 
 
 class WatchEvent(Model):

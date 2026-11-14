@@ -11,7 +11,7 @@ import re
 import unicodedata
 from typing import Any
 
-from backend.pipeline.base import StageContext
+from backend.pipeline.base import StageContext, value_kind
 from backend.pipeline.extract import extract_papers
 
 
@@ -30,7 +30,8 @@ def new_values(dim: dict[str, Any], old_id: str, labels: list[str]) -> list[dict
         while vid in taken:
             vid, n = f"{base}-{n}", n + 1
         taken.add(vid)
-        out.append({"id": vid, "label": label})
+        kind = value_kind({"label": label})  # new values are choices unless the label rule says otherwise
+        out.append({"id": vid, "label": label, **({"kind": kind} if kind != "choice" else {})})
     return out
 
 

@@ -23,6 +23,20 @@ from backend.sources.openalex import OpenAlex
 Emit = Callable[[str, dict[str, Any]], Awaitable[None]]
 
 
+def citations_as_of(paper: dict[str, Any], until: str | None) -> int:
+    """Citation count as it stood before the cutoff year (backtests); today's count without `until`.
+
+    Subtracts the yearly counts from the cutoff year on. OpenAlex gives about ten years of yearly
+    counts and the cutoff year is removed whole, so this slightly undercounts: the safe side.
+    """
+    total = int(paper.get("citations") or 0)
+    if not until:
+        return total
+    cutoff = int(until[:4])
+    later = sum(int(n or 0) for y, n in (paper.get("citationsByYear") or {}).items() if int(y) >= cutoff)
+    return max(0, total - later)
+
+
 @dataclass
 class StageContext:
     project: dict[str, Any]
@@ -167,3 +181,27 @@ def sentence_span(text: str, span: tuple[int, int], max_len: int = 320) -> tuple
     if end - start > max_len or start > s or end < e:
         return span
     return start, end
+
+
+# Value kinds (docs/IMPLEMENTATION_SPEC.md P1): only "choice" values take part in the search for
+# unstudied combinations. The rule fills in a kind when none is stored (old projects, manual scoping).
+_CATCHALL = re.compile(
+    r"^(other|others|multiple|various|several|general|hybrid of|combined)\b|^mixed$|\b(other|misc\w*)\b$", re.I
+)
+_ABSENCE = re.compile(
+    r"\bonly$|^(no|none|not|without|un(evaluated|reported|stated|specified|known))\b|\bnot (evaluated|stated|reported|applicable)\b", re.I
+)
+VALUE_KINDS = ("choice", "catchall", "absence")
+
+
+def value_kind(value: dict[str, Any]) -> str:
+    """The stored kind if valid, else the rule applied to the label, else "choice"."""
+    stored = value.get("kind")
+    if stored in VALUE_KINDS:
+        return stored
+    label = str(value.get("label") or "").strip()
+    if _ABSENCE.search(label):
+        return "absence"
+    if _CATCHALL.search(label):
+        return "catchall"
+    return "choice"

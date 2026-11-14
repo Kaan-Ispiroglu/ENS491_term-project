@@ -82,6 +82,7 @@ def start_build(project_id: str, *, until: str | None = None, stages: list[str] 
             "projectId": project_id,
             "state": "queued",
             "until": until,
+            "statusBefore": project.get("status"),
             "stages": [{"name": n, "state": "pending"} for n in names],
             "counters": {},
             "startedAt": now(),
@@ -155,7 +156,9 @@ async def run_job(build_id: str) -> None:
             update[f"stages.{idx}.state"] = "failed"
             update[f"stages.{idx}.error"] = message
         db.jobs.update_one({"_id": build_id}, {"$set": update})
-        db.projects.update_one({"_id": project_id}, {"$set": {"status": "scoping"}})
+        # A failed rebuild leaves a ready map ready; anything else goes back to scoping.
+        before = current.get("statusBefore")
+        db.projects.update_one({"_id": project_id}, {"$set": {"status": before if before in ("ready", "scoping") else "scoping"}})
         await _emit("error", {"message": message})
         db.jobs.update_one({"_id": build_id}, {"$set": {"state": "failed", "finishedAt": now()}})
     finally:

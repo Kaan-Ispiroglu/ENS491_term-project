@@ -39,6 +39,8 @@ Each event is `id: <seq>`, `event: <type>`, `data: <json>`. The stream replays e
 
 ## Gaps
 
+`DimValue.kind?` (`choice` | `catchall` | `absence`, default `choice`; set at scoping, editable, filled by a label rule when missing) decides whether a value can be part of an unstudied combination: only `choice × choice` cells become gaps, other values stay on the map and in every count. `Gap.setAside?` (`"implausible"`) marks a combination the plausibility check flagged; it is kept in the list, never checked against prior work, and can be restored.
+
 `Gap.expected?` (number) is how many papers an unstudied combination would hold by chance, written by the gap detection stage on `empty-cell` gaps; a missing value counts as 0. The interface shows no percentage for how likely a gap is still open. It shows a band computed from `verdict` and `expected` (`gap_band` in `backend/pipeline/confidence.py`, `gapBand` in `web/src/data/generate.ts`): `closed` gives "Probably already studied"; `partial` gives "Uncertain"; `open` gives "Likely still open" when `expected` is at least 3, otherwise "Uncertain"; `unverified` has no band ("Not checked yet"). `confidence` and `pOpenOverride` stay on the gap and still drive ranking, with a `partial` verdict ranking at half the open value, but are not shown.
 
 | Method & path | Body | Returns |
@@ -47,7 +49,7 @@ Each event is `id: <seq>`, `event: <type>`, `data: <json>`. The stream replays e
 | `GET /api/gaps/{gapId}` | | `{gap: Gap, projectId, papers: Paper[] (in the gap's neighbouring cells, for the report), candidates: [{paper, year, authors, match}] }` |
 | `POST /api/gaps/{gapId}/watch` | `{watched: bool}` | `{watched}` |
 | `POST /api/gaps/{gapId}/dismiss` | `{reason}` | `{dismissed: reason}` |
-| `POST /api/gaps/{gapId}/restore` | | `{ok: true}` |
+| `POST /api/gaps/{gapId}/restore` | | `{ok: true}`; clears `dismissed` and `setAside`. A gap restored from `setAside` is added to the project's `restored` list so a later gap search never sets it aside again |
 | `POST /api/gaps/{gapId}/challenge` | `{doi}` | `{state: "checking"}`; the check runs in the background |
 | `GET /api/gaps/{gapId}/challenge` | | `{doi, state: "checking"|"done", outcome?}` |
 | `GET /api/flags` | | `{watched: {gapId: true}, dismissed: {gapId: reason}, challenges: {gapId: {doi, state, outcome?}}}` for the user |

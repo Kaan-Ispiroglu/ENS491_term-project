@@ -106,8 +106,11 @@ def dismiss_gap(gap_id: str, body: DismissBody, user: str = User) -> dict[str, s
 @router.post("/api/gaps/{gap_id}/restore")
 def restore_gap(gap_id: str, user: str = User) -> dict[str, bool]:
     db = get_db()
-    owned_gap(db, gap_id, user)
-    db.gaps.update_one({"_id": gap_id}, {"$set": {"dismissed": None}})
+    gap, project = owned_gap(db, gap_id, user)
+    db.gaps.update_one({"_id": gap_id}, {"$set": {"dismissed": None}, "$unset": {"setAside": ""}})
+    if gap.get("setAside"):
+        # a restored gap is never set aside again by a later detect run
+        db.projects.update_one({"_id": project["_id"]}, {"$addToSet": {"restored": gap_id}})
     return {"ok": True}
 
 

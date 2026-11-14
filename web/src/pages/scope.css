@@ -219,3 +219,14 @@
     flex-wrap: wrap;
   }
 }
+
+.value-kind {
+  flex: none;
+  max-width: 132px;
+  height: 26px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-2);
+  background: var(--sheet);
+  color: var(--ink-2);
+  font-size: 12px;
+}

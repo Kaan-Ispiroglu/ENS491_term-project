@@ -6,7 +6,7 @@ import { Ctx, type Flags, type ProjectState, type Store } from './storeCore';
 import type { Dimension, Project } from './types';
 
 const POLL_MS = 2000;
-const EMPTY_FLAGS: Flags = { watched: {}, dismissed: {}, challenges: {} };
+const EMPTY_FLAGS: Flags = { watched: {}, dismissed: {}, challenges: {}, restored: {} };
 
 /** Fills what the API may leave out so pages can rely on the full shape. */
 function normalize(p: Partial<Project> & Pick<Project, 'id'>): Project {
@@ -96,7 +96,7 @@ export function ApiStoreProvider({ children }: { children: ReactNode }) {
 
   const applyFlags = useCallback(
     (sf: ServerFlags) => {
-      setFlags({ watched: sf.watched ?? {}, dismissed: sf.dismissed ?? {}, challenges: sf.challenges ?? {} });
+      setFlags((f) => ({ watched: sf.watched ?? {}, dismissed: sf.dismissed ?? {}, challenges: sf.challenges ?? {}, restored: f.restored }));
       for (const [gapId, c] of Object.entries(sf.challenges ?? {})) if (c.state === 'checking') pollChallenge(gapId);
     },
     [pollChallenge],
@@ -202,10 +202,14 @@ export function ApiStoreProvider({ children }: { children: ReactNode }) {
       setFlags((f) => {
         const dismissed = { ...f.dismissed };
         delete dismissed[gapId];
-        return { ...f, dismissed };
+        return { ...f, dismissed, restored: { ...f.restored, [gapId]: true } };
       });
       api.restore(gapId).catch(() => {
-        if (before !== undefined) setFlags((f) => ({ ...f, dismissed: { ...f.dismissed, [gapId]: before } }));
+        setFlags((f) => {
+          const restored = { ...f.restored };
+          delete restored[gapId];
+          return { ...f, restored, dismissed: before !== undefined ? { ...f.dismissed, [gapId]: before } : f.dismissed };
+        });
       });
     },
     challengeGap: (gapId, doi) => {

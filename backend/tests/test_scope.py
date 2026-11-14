@@ -50,3 +50,25 @@ def test_clamps_dedupes_and_trims():
 def test_too_few_dims_raises():
     with pytest.raises(ValueError, match="enough dimensions"):
         asyncio.run(propose_dimensions(_router({"dimensions": [{"name": "A", "values": ["x", "y"]}]}), "t", "", (2020, 2025)))
+
+
+def test_kinds_are_kept_and_bare_strings_still_accepted():
+    raw = {
+        "dimensions": [
+            {"name": "Setting", "values": [
+                {"label": "Laboratory cycling", "kind": "choice"},
+                {"label": "Field data"},
+                "Not evaluated",
+                {"label": "Several settings", "kind": "catchall"},
+            ]},
+            {"name": "Task", "values": ["x", "y"]},
+        ]
+    }
+    dims = asyncio.run(propose_dimensions(_router(raw), "t", "g", (2020, 2025)))
+    vals = {v["label"]: v.get("kind") for v in dims[0]["values"]}
+    assert vals == {"Laboratory cycling": "choice", "Field data": None, "Not evaluated": None,
+                    "Several settings": "catchall"}
+    assert all("kind" not in v for v in dims[1]["values"])
+    from backend.pipeline.scope import normalise
+
+    assert "kind" not in normalise([{"name": "A", "values": [{"label": "p", "kind": "bogus"}, "q"]}])[0]["values"][0]

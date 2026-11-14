@@ -152,6 +152,18 @@ def test_dismiss_and_restore_round_trip(client, seeded):
     assert client.get("/api/flags").json()["dismissed"] == {}
 
 
+def test_restore_set_aside_gap_is_remembered(client, seeded, db):
+    db.gaps.update_one({"_id": "g-mid"}, {"$set": {"setAside": "implausible"}})
+    listed = {g["id"]: g for g in client.get("/api/projects/alice-map/gaps").json()}
+    assert listed["g-mid"]["setAside"] == "implausible"
+    assert client.post("/api/gaps/g-mid/restore").json() == {"ok": True}
+    assert "setAside" not in db.gaps.find_one({"_id": "g-mid"})
+    assert db.projects.find_one({"_id": "alice-map"})["restored"] == ["g-mid"]
+    # restoring a gap that was never set aside adds nothing
+    client.post("/api/gaps/g-top/restore")
+    assert db.projects.find_one({"_id": "alice-map"})["restored"] == ["g-mid"]
+
+
 def test_watch_and_dismiss_are_owner_only(client, seeded, user_box):
     user_box["user"] = "bob"
     assert client.post("/api/gaps/g-top/watch", json={"watched": True}).status_code == 404

@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { FieldMap } from '../components/FieldMap';
 import { cellKey, countCells } from '../data/generate';
-import { useStore, visibleGaps } from '../data/store';
+import { isSetAside, useStore, visibleGaps } from '../data/store';
 import type { Gap, Project } from '../data/types';
 import './home.css';
 
@@ -21,9 +21,9 @@ function Entry({ p, n }: { p: Project; n: number }) {
   const gapsByCell = useMemo(() => {
     const m = new Map<string, Gap>();
     if (!x || !y) return m;
-    for (const g of p.gaps) if (g.cell?.[x.id] && g.cell?.[y.id] && g.verdict !== 'closed') m.set(cellKey(g.cell[x.id], g.cell[y.id]), g);
+    for (const g of p.gaps) if (!isSetAside(g, flags) && g.cell?.[x.id] && g.cell?.[y.id] && g.verdict !== 'closed') m.set(cellKey(g.cell[x.id], g.cell[y.id]), g);
     return m;
-  }, [p, x, y]);
+  }, [p, x, y, flags]);
 
   const open = visibleGaps(p, flags).filter((g) => g.verdict === 'open').length;
   const to = p.status === 'scoping' ? `/p/${p.id}/scope` : p.status === 'building' ? `/p/${p.id}/build` : `/p/${p.id}`;

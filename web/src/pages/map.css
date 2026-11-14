@@ -411,3 +411,33 @@
   font-style: italic;
   color: var(--ink-2);
 }
+
+/* Gaps the plausibility check set aside: collapsed, restorable. */
+.setaside {
+  margin-top: 16px;
+  border-top: 1px solid var(--rule);
+  padding-top: 10px;
+}
+.setaside > summary {
+  cursor: pointer;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.setaside-note {
+  margin: 8px 0;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.setaside-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.setaside-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}

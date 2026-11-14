@@ -121,3 +121,18 @@ def test_resume_runs_only_unfinished_stages(db, project, stages):
     job = db.jobs.find_one({"_id": "b-crashed"})
     assert job["state"] == "done"
     assert [s["state"] for s in job["stages"]] == ["done", "done"]
+
+
+def test_failed_rebuild_of_a_ready_map_leaves_it_ready(db, project, monkeypatch):
+    db.projects.update_one({"_id": project}, {"$set": {"status": "ready"}})
+    monkeypatch.setattr(runner, "STAGES", [("stage_one", "map")])
+    monkeypatch.setitem(sys.modules, "backend.pipeline.stage_one", _stage("stage_one", [], fail="boom"))
+
+    async def main():
+        build_id = runner.start_build(project)
+        await runner._tasks[build_id]
+        return build_id
+
+    build_id = asyncio.run(main())
+    assert db.jobs.find_one({"_id": build_id})["statusBefore"] == "ready"
+    assert db.projects.find_one({"_id": project})["status"] == "ready"

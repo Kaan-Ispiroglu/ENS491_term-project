@@ -77,7 +77,7 @@ def project_view(db: Database, doc: dict[str, Any]) -> dict[str, Any]:
 
 def project_summary(db: Database, doc: dict[str, Any]) -> dict[str, Any]:
     pid = doc["_id"]
-    gaps = list(db.gaps.find({"projectId": pid}, {"verdict": 1}))
+    gaps = list(db.gaps.find({"projectId": pid, "setAside": {"$exists": False}}, {"verdict": 1}))
     return dump(
         ProjectSummary(
             id=pid,

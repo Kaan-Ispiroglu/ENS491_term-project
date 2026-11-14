@@ -7,6 +7,7 @@ from typing import Any
 
 from backend.llm.prompts import system
 from backend.llm.router import LLMRouter
+from backend.pipeline.base import VALUE_KINDS
 
 MAX_DIMS = 5
 MIN_VALUES, MAX_VALUES = 3, 7
@@ -20,7 +21,23 @@ SCHEMA = {
                 "type": "object",
                 "properties": {
                     "name": {"type": "string"},
-                    "values": {"type": "array", "items": {"type": "string"}},
+                    "values": {
+                        "type": "array",
+                        # a bare string is still accepted (older answers)
+                        "items": {
+                            "anyOf": [
+                                {"type": "string"},
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "label": {"type": "string"},
+                                        "kind": {"type": "string", "enum": ["choice", "catchall", "absence"]},
+                                    },
+                                    "required": ["label"],
+                                },
+                            ]
+                        },
+                    },
                 },
                 "required": ["name", "values"],
             },
@@ -43,6 +60,8 @@ Rules:
 - Prefer dimensions whose values researchers actually combine in different ways; skip dimensions
   that are the same for almost every paper on this topic.
 - Names are short noun phrases; value labels are short (one to four words), in plain English.
+- Mark a value `catchall` if it groups several or other cases, `absence` if it describes something
+  missing; everything else is `choice`. Prefer values that are choices.
 """
 
 
@@ -66,16 +85,21 @@ def normalise(raw: list[dict[str, Any]]) -> list[dict[str, Any]]:
     dim_ids: set[str] = set()
     for d in raw:
         name = re.sub(r"\s+", " ", str(d.get("name") or "")).strip()
-        labels: list[str] = []
+        entries: list[tuple[str, str | None]] = []
         for v in d.get("values") or []:
-            label = re.sub(r"\s+", " ", str(v)).strip()
-            if label and label.lower() not in {x.lower() for x in labels}:
-                labels.append(label)
-        labels = labels[:MAX_VALUES]
-        if not name or len(labels) < 2:
+            # a bare string (cached answers, manual scoping) or {"label", "kind"}
+            raw_label, kind = (v.get("label"), v.get("kind")) if isinstance(v, dict) else (v, None)
+            label = re.sub(r"\s+", " ", str(raw_label or "")).strip()
+            if label and label.lower() not in {x.lower() for x, _ in entries}:
+                entries.append((label, kind if kind in VALUE_KINDS else None))
+        entries = entries[:MAX_VALUES]
+        if not name or len(entries) < 2:
             continue
         value_ids: set[str] = set()
-        values = [{"id": _unique(slug(label), value_ids), "label": label} for label in labels]
+        values = [
+            {"id": _unique(slug(label), value_ids), "label": label, **({"kind": kind} if kind else {})}
+            for label, kind in entries
+        ]
         dims.append({"id": _unique(slug(name), dim_ids), "name": name, "values": values})
     return dims[:MAX_DIMS]
 

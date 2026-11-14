@@ -101,18 +101,96 @@ def test_rerun_keeps_ids_and_user_state(db):
     assert g["watched"] is True and g["dismissed"] == "not interesting"
 
 
-def test_plausibility_filtering(db, fake_llm):
-    def handler(system, prompt, schema):
-        # Flag the first listed combination as impossible.
-        return {"implausible": [1]}
+def _flag_first(fake_llm):
+    fake_llm.overrides["detect.plausibility"] = lambda system, prompt, schema: {"implausible": [1]}
 
-    fake_llm.overrides["detect.plausibility"] = handler
+
+def _aside(db):
+    return [g for g in db.gaps.find() if g.get("setAside")]
+
+
+def test_plausibility_filtering_sets_aside_instead_of_deleting(db, fake_llm):
+    _flag_first(fake_llm)
     ctx = make_ctx(db, make_papers())
     asyncio.run(detect.run(ctx))
-    assert len(ctx.project["implausible"]) == 1
-    bad = ctx.project["implausible"][0]
-    assert db.projects.find_one({"_id": "p1"})["implausible"] == [bad]
-    assert not any(g.get("cell") == bad for g in db.gaps.find())
+    aside = _aside(db)
+    assert len(aside) == 1
+    g = aside[0]
+    assert g["setAside"] == "implausible" and g["verdict"] == "unverified" and g["kind"] == "empty-cell"
+    assert not ctx.project["implausible"]  # nothing is written to the legacy list
+    # set-aside gaps are stored after the kept ones and do not count
+    assert ctx.counters["gaps"] == db.gaps.count_documents({}) - 1
+    # survives a rerun even if the model no longer flags it
+    fake_llm.overrides["detect.plausibility"] = lambda system, prompt, schema: {"implausible": []}
+    asyncio.run(detect.run(ctx))
+    assert [x["id"] for x in _aside(db)] == [g["id"]]
+
+
+def test_set_aside_gap_is_skipped_by_prior_work_check_and_stays_restored(db, fake_llm):
+    _flag_first(fake_llm)
+    ctx = make_ctx(db, make_papers())
+    asyncio.run(detect.run(ctx))
+    gid = _aside(db)[0]["id"]
+    # (the prior-work check skipping it is tested in test_tribunal.py)
+    # restore (as the route does), then rerun with the model flagging the same cell again
+    db.gaps.update_one({"_id": gid}, {"$unset": {"setAside": ""}})
+    db.projects.update_one({"_id": "p1"}, {"$addToSet": {"restored": gid}})
+    ctx.project["restored"] = [gid]
+    _flag_first(fake_llm)
+    asyncio.run(detect.run(ctx))
+    assert gid in {g["id"] for g in db.gaps.find()}
+    assert not db.gaps.find_one({"_id": gid}).get("setAside")
+
+
+def test_legacy_implausible_list_is_converted(db):
+    ctx = make_ctx(db, make_papers())
+    ctx.project["implausible"] = [{"m": "m0", "t": "t0"}]
+    asyncio.run(detect.run(ctx))
+    aside = _aside(db)
+    assert [g["cell"] for g in aside] == [{"m": "m0", "t": "t0"}]
+    assert ctx.project["implausible"] == []
+
+
+def test_non_choice_values_never_form_cells_but_still_count(db):
+    dims = [
+        {"id": "m", "name": "Method", "values": [
+            {"id": "m0", "label": "Method 0"}, {"id": "m1", "label": "Method 1"},
+            {"id": "m2", "label": "Method 2", "kind": "catchall"}]},
+        {"id": "t", "name": "Task", "values": [
+            {"id": "t0", "label": "Task 0"}, {"id": "t1", "label": "Task 1"},
+            {"id": "t2", "label": "Simulation only"}, {"id": "t3", "label": "Task 3", "kind": "absence"}]},
+    ]
+    papers = [p for p in make_papers() if p["facets"]["m"] in {"m0", "m1", "m2"} and p["facets"]["t"] in {"t0", "t1", "t2"}]
+    cells = detect.find_cells(papers, dims, 2024, [])
+    assert cells
+    assert all(c["valA"] != "m2" and c["valB"] not in {"t2", "t3"} for c in cells)
+    assert {"m", "t"} == {cells[0]["dimA"], cells[0]["dimB"]}
+    # the papers of the excluded values stay in the totals
+    assert cells[0]["pairTotal"] == len(papers)
+    assert any(p["facets"]["m"] == "m2" for p in papers) and any(p["facets"]["t"] == "t2" for p in papers)
+
+
+NON_CHOICE_LABELS = {
+    "Simulation only": "absence", "Multiple chemistries": "catchall", "Other domain": "catchall",
+    "Not evaluated": "absence", "No data": "absence",
+}
+CHOICE_LABELS = [
+    "Hybrid physics-informed", "Mixed methods", "Non-IID across sites", "Unsupervised clustering",
+    "Multi-state joint estimation",  # a judgement call: only the model's proposal or the user's toggle catches it
+    "Human Annotation Study", "Hybrid with other learning", "LCO or other cathodes", "Multimodal (text+image)",
+    "Small (<1B)", "Zero-Shot Generalization Test",
+]
+
+
+def test_value_kind_rule_on_known_labels():
+    from backend.pipeline.base import value_kind
+
+    for label, kind in NON_CHOICE_LABELS.items():
+        assert value_kind({"label": label}) == kind, label
+    for label in CHOICE_LABELS:
+        assert value_kind({"label": label}) == "choice", label
+    assert value_kind({"label": "Simulation only", "kind": "choice"}) == "choice"  # a stored kind wins
+    assert value_kind({"label": "Retrieval", "kind": "bogus"}) == "choice"
 
 
 def test_plausibility_failure_keeps_all(db, fake_llm):
@@ -124,6 +202,7 @@ def test_plausibility_failure_keeps_all(db, fake_llm):
     asyncio.run(detect.run(ctx))
     assert not ctx.project["implausible"]
     assert db.gaps.count_documents({"kind": "empty-cell"}) > 0
+    assert not _aside(db)
 
 
 def test_recurring_limitations(db):

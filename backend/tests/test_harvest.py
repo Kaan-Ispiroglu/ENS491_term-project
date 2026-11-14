@@ -261,3 +261,36 @@ def test_snowball_mark_recorded_on_searched_paper():
     assert h.papers["W1"]["channels"] == ["A", "S"]
     h.flush()
     assert ctx.db.papers.find_one({"id": "W1"})["channels"] == ["A", "S"]
+
+
+def test_undated_paper_from_the_cutoff_year_is_dropped_with_until():
+    undated = {"id": "W1", "year": 2024, "publicationDate": ""}
+    assert not harvest._in_window(undated, (2020, 2025), "2024-06-01")
+    assert not harvest._in_window({**undated, "year": 2025}, (2020, 2025), "2024-06-01")
+    assert harvest._in_window({**undated, "year": 2023}, (2020, 2025), "2024-06-01")
+    assert harvest._in_window(undated, (2020, 2025), None)  # no cutoff, nothing changes
+    assert harvest._in_window({**undated, "publicationDate": "2024-03-01"}, (2020, 2025), "2024-06-01")
+
+
+def test_citations_as_of():
+    from backend.pipeline.base import citations_as_of
+
+    paper = {"citations": 100, "citationsByYear": {"2025": 30, "2024": 20, "2023": 10}}
+    assert citations_as_of(paper, "2024-06-01") == 50
+    assert citations_as_of(paper, None) == 100
+    assert citations_as_of({"citations": 7}, "2024-06-01") == 7  # no yearly counts: treated as empty
+    assert citations_as_of({"citations": 10, "citationsByYear": {"2024": 30}}, "2024-06-01") == 0
+
+
+def test_harvest_add_stores_citations_as_of_the_cutoff_and_drops_undated():
+    paper = {"id": "W9", "title": "t", "authors": "A", "year": 2023, "publicationDate": "2023-01-01", "abstract": "x " * 50,
+             "citations": 100, "citationsByYear": {"2024": 30, "2023": 10}}
+    ctx, _ = make_ctx(until="2024-06-01", window=(2020, 2025))
+    h = harvest.Harvest(ctx)
+    assert h.add(paper, "A", "q") and h.papers["W9"]["citations"] == 70
+    assert paper["citations"] == 100  # the caller's dict is untouched
+    assert not h.add({**paper, "id": "W10", "year": 2024, "publicationDate": ""}, "A", "q")
+    ctx2, _ = make_ctx(window=(2020, 2025))
+    h2 = harvest.Harvest(ctx2)
+    h2.add(paper, "A", "q")
+    assert h2.papers["W9"]["citations"] == 100  # without a cutoff nothing changes

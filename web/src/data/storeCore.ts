@@ -8,6 +8,8 @@ export interface Flags {
   watched: Record<string, boolean>;
   dismissed: Record<string, string>;
   challenges: Record<string, Challenge>;
+  /** Set-aside gaps the user restored in this session (the server remembers it too). */
+  restored: Record<string, true>;
 }
 
 /** 'missing' means the project does not exist (or is not yours). */
@@ -52,8 +54,14 @@ export function useStore() {
   return s;
 }
 
+/** True while a gap is set aside as implausible and has not been restored. */
+export function isSetAside(g: Gap, flags: Flags): boolean {
+  return !!g.setAside && !flags.restored[g.id];
+}
+
+/** Gaps shown on the map and counted; set-aside gaps are never included (they have their own list). */
 export function visibleGaps(p: Project, flags: Flags, opts: { includeClosed?: boolean; includeDismissed?: boolean } = {}): Gap[] {
   return p.gaps.filter(
-    (g) => (opts.includeClosed || g.verdict !== 'closed') && (opts.includeDismissed || !flags.dismissed[g.id]),
+    (g) => !isSetAside(g, flags) && (opts.includeClosed || g.verdict !== 'closed') && (opts.includeDismissed || !flags.dismissed[g.id]),
   );
 }

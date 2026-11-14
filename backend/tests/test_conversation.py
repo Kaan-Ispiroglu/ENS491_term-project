@@ -16,6 +16,7 @@ from backend.llm.router import get_router
 from backend.pipeline import conversation as convo
 from backend.pipeline.base import tokens
 from backend.pipeline.screen import _prompt as screen_prompt
+from backend.store.mongo import get_db
 from backend.tests.helpers import make_ctx
 
 TOPIC = "Hallucination detection in large language models"
@@ -190,6 +191,9 @@ def test_notes_warn_about_thin_maps_and_rare_dimensions(client):
     conv = _answer(client, pid, "exclude", skipped=True).json()
     s = conv["summary"]
     assert s["estimatedPapers"] == 0 and any("No papers match" in n for n in s["notes"])
+    # the fake scope step marks "Other" as a catch-all value
+    assert any("“Other” groups several cases, so it is shown on the map but not used to look for unstudied combinations." in n for n in s["notes"])
+    assert any(v.get("kind") == "catchall" for d in s["dims"] for v in d["values"])
     for d in s["dims"]:
         if s["dimFill"][d["id"]] < MIN_DIM_FILL:
             assert any(f"“{d['name']}” is stated in only" in n for n in s["notes"])
@@ -257,3 +261,33 @@ def test_parse_years():
     assert convo.parse_years("2015-2020") == (2015, 2020)
     assert convo.parse_years("since 2018") == (2018, convo.this_year())
     assert convo.parse_years("lately") is None
+
+
+def test_two_answers_in_flight_are_handled_one_after_the_other(client, monkeypatch):
+    import asyncio
+
+    from backend.api import conversation as api
+
+    conv = _start(client)
+    pid = conv["projectId"]
+    q = next(q for q in conv["questions"] if q["id"] == conv["next"])
+    inflight = {"now": 0, "max": 0, "saw": []}
+    real = convo.advance
+
+    async def slow(llm, oa, state):
+        inflight["now"] += 1
+        inflight["max"] = max(inflight["max"], inflight["now"])
+        inflight["saw"].append(sorted(state["answers"]))
+        await asyncio.sleep(0.05)
+        await real(llm, oa, state)
+        inflight["now"] -= 1
+
+    monkeypatch.setattr(convo, "advance", slow)
+    body = api.AnswerBody(question_id=q["id"], answer={"selected": list(q.get("preselected") or [])})
+
+    async def both():
+        return await asyncio.gather(api.answer(pid, body, "alice"), api.answer(pid, body, "alice"))
+
+    asyncio.run(both())
+    assert inflight["max"] == 1
+    assert get_db().projects.find_one({"_id": pid})["conversation"]["answers"].keys() >= {q["id"]}

@@ -20,6 +20,7 @@ import argparse
 import asyncio
 import contextlib
 import csv
+import hashlib
 import json
 import math
 import statistics
@@ -199,6 +200,14 @@ def predictions_from_cells(cells: list[Cell], dims: list[dict[str, Any]], closed
 # ── Ground truth ─────────────────────────────────────────────────────────────
 
 
+# Bump when the matching that decides whether a later paper fills a cell changes.
+MATCHER_VERSION = "second-look-confirm-1"
+
+
+def dims_hash(dims: list[dict[str, Any]]) -> str:
+    return hashlib.sha1(json.dumps(dims, sort_keys=True).encode()).hexdigest()
+
+
 class GroundTruth:
     """Which cells a paper published in (T, T+horizon] fills, and when. Cached in a JSON file."""
 
@@ -209,8 +218,11 @@ class GroundTruth:
         self.extractions: dict[str, dict[str, Any]] = {}
         if path.exists():
             saved = json.loads(path.read_text())
-            if saved.get("end") == end.isoformat() and saved.get("cutoff") == ep.cutoff.isoformat():
+            same = saved.get("end") == end.isoformat() and saved.get("cutoff") == ep.cutoff.isoformat()
+            if same and (saved.get("dimsHash"), saved.get("matcher")) == (dims_hash(ep.dims), MATCHER_VERSION):
                 self.status = saved.get("cells", {})
+            elif same:
+                print(f"[{ep.name}] ground-truth cache ignored: the dimensions or the matching changed")
         project = {"_id": f"gt-{ep.name}", "topic": ep.topic, "dims": ep.dims, "window": [ep.cutoff.year, end.year]}
         self.ctx = StageContext(
             project=project, db=get_db(), llm=llm, openalex=openalex, settings=get_settings(), emit=_noop
@@ -271,7 +283,13 @@ class GroundTruth:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(
             json.dumps(
-                {"cutoff": self.ep.cutoff.isoformat(), "end": self.end.isoformat(), "cells": self.status},
+                {
+                    "cutoff": self.ep.cutoff.isoformat(),
+                    "end": self.end.isoformat(),
+                    "dimsHash": dims_hash(self.ep.dims),
+                    "matcher": MATCHER_VERSION,
+                    "cells": self.status,
+                },
                 indent=2,
                 ensure_ascii=False,
             )
@@ -365,6 +383,13 @@ def write_predictions_csv(path: Path, preds: list[dict[str, Any]], cutoff: date)
 # ── Episode runner ───────────────────────────────────────────────────────────
 
 
+def _before_cutoff(p: dict[str, Any], cutoff: date) -> bool:
+    """Dated on or before the cutoff; an undated paper counts only if its year is before the cutoff year."""
+    if p.get("publicationDate"):
+        return p["publicationDate"] <= cutoff.isoformat()
+    return (p.get("year") or 0) < cutoff.year
+
+
 async def run_episode(
     ep: Episode,
     *,
@@ -402,7 +427,8 @@ async def run_episode(
         await run_build(main, until, STAGES)
         methods["pipeline"] = predictions_from_db(main, ep.dims)
         map_papers = [p for p in get_db().papers.find({"projectId": main, "relevant": True}) if len(p.get("facets") or {}) >= 2]
-        assert all(p["year"] <= ep.cutoff.year for p in map_papers), "map contains a paper from after the cutoff"
+        late = [p["id"] for p in map_papers if not _before_cutoff(p, ep.cutoff)]
+        assert not late, f"map contains papers from after the cutoff, or undated ones from the cutoff year: {late[:5]}"
         closed = {p["key"] for p in methods["pipeline"] if p["studiedAtT"]}
         covered = covered_keys(ep.dims, map_papers)
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
@@ -18,6 +19,9 @@ from backend.store.views import project_view
 
 log = logging.getLogger(__name__)
 router = APIRouter()
+
+# One lock per project: a second answer waits for the first, so neither is lost (single process).
+_locks: dict[str, asyncio.Lock] = {}
 
 NO_CONVERSATION = "This map has no scoping conversation."
 
@@ -72,17 +76,19 @@ def get_conversation(project_id: str, user: str = User) -> dict[str, Any]:
 @router.post("/api/projects/{project_id}/conversation/answer")
 async def answer(project_id: str, body: AnswerBody, user: str = User) -> dict[str, Any]:
     db = get_db()
-    doc = owned_project(db, project_id, user)
-    state = _state(doc)
-    if doc["status"] == "building":
-        raise HTTPException(409, "The map is being built. The scope can be changed once the build finishes.")
-    try:
-        convo.record_answer(state, body.question_id, body.answer)
-    except convo.AnswerError as e:
-        raise HTTPException(400, str(e))
-    await convo.advance(get_router(), get_openalex(), state)
-    db.projects.update_one({"_id": project_id}, {"$set": {"conversation": state}})
-    return _view(project_id, state)
+    owned_project(db, project_id, user)  # ownership first, so a stranger cannot make a lock
+    async with _locks.setdefault(project_id, asyncio.Lock()):
+        doc = owned_project(db, project_id, user)  # read inside the lock: it holds the earlier answer
+        state = _state(doc)
+        if doc["status"] == "building":
+            raise HTTPException(409, "The map is being built. The scope can be changed once the build finishes.")
+        try:
+            convo.record_answer(state, body.question_id, body.answer)
+        except convo.AnswerError as e:
+            raise HTTPException(400, str(e))
+        await convo.advance(get_router(), get_openalex(), state)
+        db.projects.update_one({"_id": project_id}, {"$set": {"conversation": state}})
+        return _view(project_id, state)
 
 
 @router.post("/api/projects/{project_id}/conversation/finish")

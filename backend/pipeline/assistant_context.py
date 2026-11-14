@@ -63,7 +63,7 @@ def build_context(db: Database, user: str, question: str, project_id: str | None
     if project is None:
         return None
     dims = project.get("dims") or []
-    gaps = sorted(db.gaps.find({"projectId": project_id, "dismissed": None}), key=lambda g: -(g.get("rank") or 0))
+    gaps = sorted(db.gaps.find({"projectId": project_id, "dismissed": None, "setAside": {"$exists": False}}), key=lambda g: -(g.get("rank") or 0))
     papers = [p for p in db.papers.find({"projectId": project_id, "relevant": True}) if len(p.get("facets") or {}) >= 2]
 
     b.line(f"PROJECT: {project['topic']} (goal: {project.get('goal')}, years {project['window'][0]}-{project['window'][1]}, "
@@ -102,7 +102,7 @@ def build_context(db: Database, user: str, question: str, project_id: str | None
 def _home_context(db: Database, user: str, b: _Builder) -> Context:
     b.line("THE USER'S MAPS:")
     for p in db.projects.find({"userId": user}):
-        gaps = list(db.gaps.find({"projectId": p["_id"]}, {"verdict": 1}))
+        gaps = list(db.gaps.find({"projectId": p["_id"], "setAside": {"$exists": False}}, {"verdict": 1}))
         n = b.add(f"Your map: {p['topic']}", f"/p/{p['_id']}")
         b.line(f"[{n}] id={p['_id']} | {p['topic']} | status: {p['status']} | {len(gaps)} gaps, "
                f"{sum(1 for g in gaps if g.get('verdict') == 'open')} open")

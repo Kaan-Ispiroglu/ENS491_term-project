@@ -33,7 +33,13 @@ SCHEMA = {
     "properties": {
         "values": {
             "type": "array",
-            "items": {"type": "object", "properties": {"label": {"type": "string"}, "why": {"type": "string"}}, "required": ["label"]},
+            "items": {"type": "object", "properties": {
+                    "label": {"type": "string"},
+                    "kind": {"type": "string", "enum": ["choice", "catchall", "absence"]},
+                    "why": {"type": "string"},
+                },
+                "required": ["label"],
+            },
         }
     },
     "required": ["values"],
@@ -44,6 +50,7 @@ You refine a literature map. One value of a dimension groups many papers; propos
 - Each label is a short noun phrase (at most four words) that the papers' titles or abstracts themselves would use.
 - The finer values must be distinct and must not repeat the original value or each other.
 - why is one short phrase saying what sets the group apart.
+- Mark a value `catchall` if it groups several or other cases, `absence` if it describes something missing; everything else is `choice`. Prefer values that are choices.
 """
 
 

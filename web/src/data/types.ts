@@ -4,9 +4,14 @@
 export type DimId = string;
 export type ValueId = string;
 
+/** What a dimension value is: a thing a study can set out to do, a group of several or other cases, or the lack of something. */
+export type ValueKind = 'choice' | 'catchall' | 'absence';
+
 export interface DimValue {
   id: ValueId;
   label: string;
+  /** Only choice values can be part of an unstudied combination. Missing means the label rule decides (`valueKind`). */
+  kind?: ValueKind;
 }
 
 export interface Dimension {
@@ -89,6 +94,8 @@ export interface Gap {
   question: string;
   study: StudySketch;
   detectedOn: string;
+  /** Flagged as implausible by the plausibility check: kept, not checked against prior work, restorable. */
+  setAside?: 'implausible';
 }
 
 export type Goal = 'thesis' | 'grant' | 'related-work';

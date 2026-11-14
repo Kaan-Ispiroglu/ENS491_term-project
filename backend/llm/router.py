@@ -101,9 +101,15 @@ class OpenAICompatible:
         if r.status_code in (502, 503):
             raise RateLimited(f"{self.name} overloaded", 20)
         if r.status_code == 400 and schema is not None and self.json_schema:
-            # Some models reject json_schema; retry once with plain JSON mode.
+            # Some models reject json_schema; retry once with plain JSON mode. Structured output stays
+            # off only if that retry works: if it fails too, the prompt was the problem, not the schema.
             self.json_schema = False
-            return await self.complete(system, prompt, schema, temperature)
+            try:
+                text = await self.complete(system, prompt, schema, temperature)
+            except BaseException:
+                self.json_schema = True  # the retry's own 400 is already an LLMError
+                raise
+            return text
         if r.status_code in _DEAD:
             raise Unavailable(f"{self.name} HTTP {r.status_code}: {r.text[:200]}")
         if r.status_code >= 400:

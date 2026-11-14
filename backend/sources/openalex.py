@@ -29,7 +29,7 @@ log = logging.getLogger(__name__)
 BASE = "https://api.openalex.org"
 SELECT = (
     "id,doi,title,display_name,publication_year,publication_date,abstract_inverted_index,authorships,"
-    "primary_location,cited_by_count,open_access,referenced_works,type"
+    "primary_location,cited_by_count,counts_by_year,open_access,referenced_works,type"
 )
 SearchMode = Literal["keyword", "semantic"]
 
@@ -78,6 +78,9 @@ def normalize(work: dict[str, Any]) -> dict[str, Any]:
         "authorList": names,
         "authors": authors_display(names),
         "citations": work.get("cited_by_count") or 0,
+        "citationsByYear": {
+            str(c["year"]): c.get("cited_by_count") or 0 for c in work.get("counts_by_year") or [] if c.get("year")
+        },
         "openAccess": bool(oa.get("is_oa")),
         "referencedWorks": [short_id(r) for r in work.get("referenced_works") or []],
         "type": work.get("type") or "",

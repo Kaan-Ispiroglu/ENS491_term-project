@@ -141,9 +141,10 @@ interface ViewProps {
   openCount: number;
   totalGaps: number;
   error?: { message: string; onRetry: () => void; busy: boolean };
+  stuck?: boolean;
 }
 
-function BuildView({ p, current, done, fillOf, found, mapped, possible, checked, years, byYear, maxYear, log, counts, gapsByCell, bandOf, openCount, totalGaps, error }: ViewProps) {
+function BuildView({ p, stuck, current, done, fillOf, found, mapped, possible, checked, years, byYear, maxYear, log, counts, gapsByCell, bandOf, openCount, totalGaps, error }: ViewProps) {
   const [xDim, yDim] = p.dims;
 
   return (
@@ -228,6 +229,14 @@ function BuildView({ p, current, done, fillOf, found, mapped, possible, checked,
               </button>
             </div>
           )}
+          {stuck && !done && !error && (
+            <div className="build-done" role="status">
+              <p>The map is ready. Reload the page to open it.</p>
+              <a href={`/p/${p.id}`} className="btn btn-primary btn-lg">
+                Reload
+              </a>
+            </div>
+          )}
           {done && (
             <div className="build-done">
               <p>
@@ -254,6 +263,7 @@ type Live = {
   cells?: { x: string; y: string; counts: Record<string, number> };
   log: Array<{ key: number; text: string }>;
   error?: string;
+  stuck?: boolean;
 };
 const FRESH: Live = { current: 0, years: {}, log: [] };
 
@@ -271,7 +281,8 @@ function ApiBuild() {
   useEffect(() => {
     if (!id || !building) return;
     const note = (text: string) => setLive((l) => ({ ...l, log: [{ key: logKey.current++, text }, ...l.log].slice(0, 7) }));
-    const close = openBuildEvents(id, {
+    let closed = false;
+    const stop = openBuildEvents(id, {
       stage: (d) => {
         const i = STAGES.findIndex((s) => s.id === d.uiStage);
         if (i >= 0 && d.state === 'running') setLive((l) => ({ ...l, current: Math.max(l.current, i) }));
@@ -281,12 +292,26 @@ function ApiBuild() {
       cells: (d) => setLive((l) => ({ ...l, cells: d })),
       log: (d) => note(d.text),
       done: () => {
-        void loadProject(id, true);
+        void (async () => {
+          // The server says the build is done; the project can lag a moment. Try three more times.
+          for (let i = 0; i < 4 && !closed; i++) {
+            if (i) await new Promise((r) => setTimeout(r, 1000));
+            try {
+              if ((await api.getProject(id)).status === 'ready') return void (await loadProject(id, true));
+            } catch {
+              /* try again */
+            }
+          }
+          if (!closed) setLive((l) => ({ ...l, stuck: true }));
+        })();
       },
       error: (d) => setLive((l) => ({ ...l, error: d.message })),
       lost: () => setLive((l) => ({ ...l, error: NETWORK_ERROR })),
     });
-    return close;
+    return () => {
+      closed = true;
+      stop();
+    };
   }, [id, building, run]);
 
   // A finished map: show the build's own totals (papers found, gaps checked), not the map's.
@@ -372,6 +397,7 @@ function ApiBuild() {
       bandOf={bandOf}
       openCount={open}
       totalGaps={p.gaps.length}
+      stuck={live.stuck && !done}
       error={live.error ? { message: live.error, onRetry, busy: retrying } : undefined}
     />
   );

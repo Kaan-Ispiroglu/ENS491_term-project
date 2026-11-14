@@ -15,4 +15,4 @@ def handle(system: str, prompt: str, schema: dict | None) -> dict:
     for title in re.findall(r"^TITLE: (.+)$", prompt, re.M):
         words.update({w.lower() for w in re.findall(r"[A-Za-z]{6,}", title)} - STOP - skip)
     ranked = sorted(words, key=lambda w: (-words[w], w))[:3]
-    return {"values": [{"label": w.capitalize(), "why": f"Papers about {w}"} for w in ranked]}
+    return {"values": [{"label": w.capitalize(), "kind": "choice", "why": f"Papers about {w}"} for w in ranked]}

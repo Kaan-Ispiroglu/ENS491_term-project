@@ -1,4 +1,16 @@
-import type { Confidence, Dimension, DimId, Gap, GapBand, Paper, ValueId } from './types';
+import type { Confidence, Dimension, DimId, DimValue, Gap, GapBand, Paper, ValueId, ValueKind } from './types';
+
+// Same rule as `value_kind` in backend/pipeline/base.py: the stored kind if there is one, else the label.
+const CATCHALL = /^(other|others|multiple|various|several|general|hybrid of|combined)\b|^mixed$|\b(other|misc\w*)\b$/i;
+const ABSENCE = /\bonly$|^(no|none|not|without|un(evaluated|reported|stated|specified|known))\b|\bnot (evaluated|stated|reported|applicable)\b/i;
+
+export function valueKind(v: Pick<DimValue, 'label' | 'kind'>): ValueKind {
+  if (v.kind === 'choice' || v.kind === 'catchall' || v.kind === 'absence') return v.kind;
+  const label = v.label.trim();
+  if (ABSENCE.test(label)) return 'absence';
+  if (CATCHALL.test(label)) return 'catchall';
+  return 'choice';
+}
 
 export function rng(seed: number) {
   let s = seed >>> 0;
@@ -171,6 +183,7 @@ export function detectEmptyCells(
   const r = rng(seed + 7);
   const gaps: Gap[] = [];
   for (const x of xd.values) for (const y of yd.values) {
+    if (valueKind(x) !== 'choice' || valueKind(y) !== 'choice') continue; // shown on the map, never a gap
     if ((counts.get(cellKey(x.id, y.id)) ?? 0) > 0) continue;
     if (implausible.some((h) => h[xd.id] === x.id && h[yd.id] === y.id)) continue;
     const density = ((colSum.get(x.id) ?? 0) + (rowSum.get(y.id) ?? 0)) / (2 * maxNeighbour);

@@ -212,3 +212,27 @@ def test_early_cutoff_freezes_the_map(tmp_path, overrides):
     papers = list(get_db().papers.find({"projectId": "bt-early-standard"}))
     assert papers and all(corpus[p["id"]]["publicationDate"] <= "2023-01-01" for p in papers)
     assert res["horizonEnd"] == "2025-01-01" and "pipeline" in res["methods"]
+
+
+def test_ground_truth_cache_is_ignored_when_dims_or_matcher_change(tmp_path, overrides):
+    path = tmp_path / "ground_truth.json"
+    end = date(2026, 6, 1)
+
+    def write(**over):
+        saved = {"cutoff": "2025-06-01", "end": "2026-06-01", "dimsHash": backtest.dims_hash(DIMS),
+                 "matcher": backtest.MATCHER_VERSION, "cells": {"k": {"filled": True}}} | over
+        path.write_text(json.dumps(saved))
+        return backtest.GroundTruth(EPISODE, end, overrides, None, path).status
+
+    assert write() == {"k": {"filled": True}}
+    assert write(dimsHash=backtest.dims_hash(DIMS[:1])) == {}
+    assert write(matcher="old") == {}
+    assert write(dimsHash=None) == {}  # a cache from before the hash was stored
+
+
+def test_map_check_treats_undated_cutoff_year_papers_as_late():
+    cut = date(2025, 6, 1)
+    assert backtest._before_cutoff({"publicationDate": "2025-06-01", "year": 2025}, cut)
+    assert not backtest._before_cutoff({"publicationDate": "2025-06-02", "year": 2025}, cut)
+    assert not backtest._before_cutoff({"publicationDate": "", "year": 2025}, cut)
+    assert backtest._before_cutoff({"publicationDate": "", "year": 2024}, cut)

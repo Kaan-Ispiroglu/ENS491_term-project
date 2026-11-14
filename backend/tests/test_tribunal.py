@@ -274,3 +274,14 @@ def test_challenge_partial_unrelated_and_missing(patch_extract):
     assert asyncio.run(tribunal.check_challenge(project, gap, "10.1/w9"))["outcome"] == "unrelated"
     assert asyncio.run(tribunal.check_challenge(project, gap, "10.1/nope"))["outcome"] == "not-found"
     assert get_db().gaps.find_one({"_id": "g1"})["verdict"] == "unverified"
+
+
+def test_set_aside_gap_is_not_checked(patch_extract):
+    corpus = [paper("W1", "Grounded summarization", ABS_CLOSE, 2019)]
+    project = seed(corpus)
+    get_db().gaps.update_one({"_id": "g1"}, {"$set": {"setAside": "implausible"}})
+    patch_extract({"W1": {"method": "rag", "task": "summ"}})
+    ctx, _ = make_ctx(project)
+    asyncio.run(tribunal.run(ctx))
+    gap = get_db().gaps.find_one({"_id": "g1"})
+    assert gap["verdict"] == "unverified" and "tribunal" not in gap

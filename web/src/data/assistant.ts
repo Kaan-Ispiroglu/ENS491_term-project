@@ -174,7 +174,7 @@ function answerCore(raw: string, ctx: AssistantContext): Reply {
     if (/mean|percent|%|likel|probab|how sure|confiden|trust|label/.test(q)) {
       const basis = bandBasis(g);
       if (!basis) {
-        reply.text = 'This gap has not been checked yet, so it has no likelihood label. It ranked below the ten candidates that were checked.';
+        reply.text = 'This gap has not been checked yet, so it has no likelihood label. It ranked below the ones that were checked.';
         return reply;
       }
       reply.text = g.closedBy

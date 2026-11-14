@@ -10,10 +10,13 @@ def handle(system: str, prompt: str, schema: dict | None) -> dict:
     words = [w for w in re.findall(r"[A-Za-z]+", m.group(1) if m else "") if len(w) > 3] or ["field"]
     head = words[0].capitalize()
     tail = words[-1].capitalize()
+    def values(labels: list[str], catchall: tuple[str, ...] = ()) -> list[dict]:
+        return [{"label": v, "kind": "catchall" if v in catchall else "choice"} for v in labels]
+
     return {
         "dimensions": [
-            {"name": f"{head} method", "values": ["Prompting", "Fine-tuning", "Retrieval", "Decoding", "Other"]},
-            {"name": f"{tail} task", "values": ["Question answering", "Summarisation", "Dialogue", "Translation"]},
-            {"name": "Evaluation setting", "values": ["Benchmark", "Human study", "Simulation"]},
+            {"name": f"{head} method", "values": values(["Prompting", "Fine-tuning", "Retrieval", "Decoding", "Other"], ("Other",))},
+            {"name": f"{tail} task", "values": values(["Question answering", "Summarisation", "Dialogue", "Translation"])},
+            {"name": "Evaluation setting", "values": values(["Benchmark", "Human study", "Simulation"])},
         ]
     }

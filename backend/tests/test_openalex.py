@@ -61,6 +61,8 @@ def test_normalize_produces_pipeline_fields():
     assert paper["openAccess"] is True
     assert paper["referencedWorks"] == ["W1", "W2"]
     assert paper["type"] == "article"
+    assert paper["citationsByYear"] == {}  # WORK carries no counts_by_year
+    assert normalize({**WORK, "counts_by_year": [{"year": 2024, "cited_by_count": 5}]})["citationsByYear"] == {"2024": 5}
 
 
 def test_key_refused_retries_without_key():

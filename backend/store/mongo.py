@@ -25,7 +25,7 @@ from backend.config import get_settings
 log = logging.getLogger(__name__)
 
 COLLECTIONS: dict[str, str] = {
-    "projects": "_id=id, userId, topic, goal, window[2], status, dims[], implausible[], createdOn, builtOn?, "
+    "projects": "_id=id, userId, topic, goal, window[2], status, dims[{id, name, values[{id, label, kind?}]}], implausible[] (legacy; converted to gaps with setAside), restored[] (gap ids never set aside again), createdOn, builtOn?, "
     "coverage (float), coverageDetail{a, b, both, union, estimate, low, high, n, coverageLow, coverageHigh, method, recall, stratified, pooled, estimated, citationList}, citationList{k, listed, listedRelevant, foundBySearch, added, addedRelevant, noAbstract}, extraction (r), seed, demo, sinceLastVisit[], lastBuildId?, exclude[], conversation{...}, "
     "pendingSplit{dimId, valueId, label, into[{id, label}]}",
     "papers": "_id='{projectId}:{workId}', projectId, id (OpenAlex W id), title, authors (display string), "

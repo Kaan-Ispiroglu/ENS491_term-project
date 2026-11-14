@@ -17,7 +17,7 @@ from typing import Any
 from backend.llm.router import get_router
 from backend.pipeline import extract as extract_mod
 from backend.pipeline import recheck, screen
-from backend.pipeline.base import StageContext, dim_name, dim_value_label, now, today, tokens
+from backend.pipeline.base import StageContext, citations_as_of, dim_name, dim_value_label, now, today, tokens
 from backend.pipeline.report import compute_rank
 from backend.llm.prompts import system
 from backend.sources.openalex import OpenAlexError, get_openalex
@@ -229,6 +229,8 @@ async def gather_candidates(
         raise OpenAlexError("OpenAlex: every prior-work search failed")
     for batch in results:
         for p in batch or []:
+            if ctx.until:
+                p = {**p, "citations": citations_as_of(p, ctx.until)}
             found.setdefault(p["id"], p)
     in_map = {p["id"] for p in map_papers}
     searched = [r or [] for r in results[:n_searches]]  # citation lists carry no relevance order
@@ -372,7 +374,7 @@ async def run(ctx: StageContext) -> None:
     gaps = [
         g
         for g in ctx.db.gaps.find({"projectId": ctx.project_id, "kind": "empty-cell"})
-        if len(g.get("cell") or {}) == 2 and g.get("dismissed") is None
+        if len(g.get("cell") or {}) == 2 and g.get("dismissed") is None and not g.get("setAside")
     ]
     gaps.sort(key=lambda g: -(g.get("detectorScore") or 0))
     gaps = gaps[: ctx.settings.tribunal_top_k]

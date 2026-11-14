@@ -10,7 +10,7 @@ import { Icon } from '../components/Icon';
 import { KIND_LABEL, KIND_PLURAL, Band, KindGlyph, VerdictStamp } from '../components/Marks';
 import { cellKey, countCells, gapBand, rankGap } from '../data/generate';
 import { pendingView } from '../components/Pending';
-import { useStore, visibleGaps } from '../data/store';
+import { isSetAside, useStore, visibleGaps } from '../data/store';
 import { useProject } from '../data/useProject';
 import type { Gap, GapKind, Project } from '../data/types';
 import type { Answer } from '../data/conversation';
@@ -38,7 +38,7 @@ export function MapView() {
 }
 
 function Workspace({ p }: { p: Project }) {
-  const { flags, mapCommand, visit } = useStore();
+  const { flags, mapCommand, visit, restoreGap } = useStore();
   const nav = useNavigate();
   const [initialX, initialY] = useMemo(() => startingAxes(p), [p.id]);
   const [xId, setX] = useState(initialX);
@@ -83,14 +83,17 @@ function Workspace({ p }: { p: Project }) {
       if (!g.cell || Object.keys(g.cell).length !== 2) continue;
       const x = g.cell[xDim.id];
       const y = g.cell[yDim.id];
+      if (isSetAside(g, flags)) continue;
       if (x && y && (showClosed || (g.verdict !== 'closed' && !flags.dismissed[g.id]))) m.set(cellKey(x, y), g);
     }
     return m;
-  }, [p, xDim, yDim, showClosed, flags.dismissed]);
-  const implausible = useMemo(
-    () => new Set(p.implausible.filter((h) => h[xDim.id] && h[yDim.id]).map((h) => cellKey(h[xDim.id], h[yDim.id]))),
-    [p, xDim, yDim],
-  );
+  }, [p, xDim, yDim, showClosed, flags]);
+  const setAside = useMemo(() => p.gaps.filter((g) => isSetAside(g, flags)), [p, flags]);
+  const implausible = useMemo(() => {
+    const keys = new Set(p.implausible.filter((h) => h[xDim.id] && h[yDim.id]).map((h) => cellKey(h[xDim.id], h[yDim.id])));
+    for (const g of setAside) if (g.cell?.[xDim.id] && g.cell?.[yDim.id]) keys.add(cellKey(g.cell[xDim.id], g.cell[yDim.id]));
+    return keys;
+  }, [p, xDim, yDim, setAside]);
 
   const list = gaps.filter((g) => filter === 'all' || g.kind === filter).sort((a, b) => rankGap(b) - rankGap(a));
   const refOf = (g: Gap) => {
@@ -280,6 +283,25 @@ function Workspace({ p }: { p: Project }) {
                   })}
                 </ol>
               )}
+              {setAside.length > 0 && (
+                <details className="setaside">
+                  <summary>Set aside as implausible ({setAside.length})</summary>
+                  <p className="setaside-note">
+                    These combinations looked implausible, so they were kept out of the ranking and not checked for prior work. Restore one if
+                    it is worth studying.
+                  </p>
+                  <ul className="setaside-list">
+                    {setAside.map((g) => (
+                      <li key={g.id} className="setaside-row">
+                        <span className="t-read">{g.title}</span>
+                        <button type="button" className="btn btn-ghost" onClick={() => restoreGap(g.id)} aria-label={`Restore ${g.title}`}>
+                          Restore
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
             </section>
           )}
         </aside>
@@ -415,7 +437,7 @@ function CellInspector({
 function startingAxes(p: Project): [string, string] {
   const ids = new Set(p.dims.map((d) => d.id));
   const best = [...p.gaps]
-    .filter((g) => g.verdict !== 'closed' && g.cell && Object.keys(g.cell).length === 2)
+    .filter((g) => g.verdict !== 'closed' && !g.setAside && g.cell && Object.keys(g.cell).length === 2)
     .sort((a, b) => rankGap(b) - rankGap(a))[0];
   const keys = best ? Object.keys(best.cell!) : [];
   if (keys.length === 2 && keys.every((k) => ids.has(k))) {

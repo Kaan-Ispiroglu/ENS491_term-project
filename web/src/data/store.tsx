@@ -6,7 +6,7 @@ import { proposeDimensions, seedProjects } from './seed';
 import { Ctx, type Flags, type Store } from './storeCore';
 import type { Dimension, Goal, Project } from './types';
 
-export { useStore, visibleGaps } from './storeCore';
+export { isSetAside, useStore, visibleGaps } from './storeCore';
 
 interface StoredProject {
   id: string;
@@ -24,7 +24,7 @@ const KEY = 'researchlens.demo.v1';
 const today = () => new Date().toISOString().slice(0, 10);
 
 function load(): { flags: Flags; user: StoredProject[] } {
-  const empty = { flags: { watched: { h1: true, h2: true, h7: true }, dismissed: {}, challenges: {} }, user: [] };
+  const empty = { flags: { watched: { h1: true, h2: true, h7: true }, dismissed: {}, challenges: {}, restored: {} }, user: [] };
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return empty;
@@ -84,7 +84,7 @@ function DemoStoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ flags: { watched: flags.watched, dismissed: flags.dismissed }, user }));
+      localStorage.setItem(KEY, JSON.stringify({ flags: { watched: flags.watched, dismissed: flags.dismissed, restored: flags.restored }, user }));
     } catch {
       /* storage unavailable: state lives for this session only */
     }
@@ -152,7 +152,7 @@ function DemoStoreProvider({ children }: { children: ReactNode }) {
       setFlags((f) => {
         const dismissed = { ...f.dismissed };
         delete dismissed[gapId];
-        return { ...f, dismissed };
+        return { ...f, dismissed, restored: { ...f.restored, [gapId]: true } };
       }),
     challengeGap: (gapId, doi) => {
       setFlags((f) => ({ ...f, challenges: { ...f.challenges, [gapId]: { doi, state: 'checking' } } }));
