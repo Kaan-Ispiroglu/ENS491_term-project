@@ -1,4 +1,4 @@
-import { BAND_LABEL, NO_BAND_LABEL, gapBand } from '../data/generate';
+import { NO_BAND_LABEL, BAND_LABEL, bandLabel, gapBand, measuredP } from '../data/generate';
 import type { Gap, GapKind, Verdict } from '../data/types';
 import './marks.css';
 
@@ -62,9 +62,9 @@ export function KindGlyph({ kind, size = 18 }: { kind: GapKind; size?: number })
 
 export const pct = (v: number) => `${Math.round(v * 100)}%`;
 
-/** How likely a gap is still open, shown as a plain band (no percentage). */
+/** How likely a gap is still open: a plain band, or a percentage once the inputs are measured. */
 export function Band({ gap }: { gap: Gap }) {
   const band = gapBand(gap);
   if (!band) return <span className="prob-none">{NO_BAND_LABEL}</span>;
-  return <span className={`band band-${band}`}>{BAND_LABEL[band]}</span>;
+  return <span className={`band band-${band}`}>{measuredP(gap) !== null ? bandLabel(gap) : BAND_LABEL[band]}</span>;
 }

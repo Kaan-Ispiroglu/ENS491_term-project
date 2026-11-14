@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { FieldMap, cellRef } from '../components/FieldMap';
 import { Icon } from '../components/Icon';
 import { KIND_LABEL, KindGlyph, VerdictStamp, pct } from '../components/Marks';
-import { BAND_LABEL, bandBasis, bandLabel, cellKey, countCells, gapBand } from '../data/generate';
+import { BAND_LABEL, bandBasis, bandLabel, cellKey, countCells, gapBand, measuredP } from '../data/generate';
 import { pendingView } from '../components/Pending';
 import { QuestionCard } from '../components/QuestionCard';
 import { QuickReplies } from '../components/QuickReplies';
@@ -48,7 +48,7 @@ function Likelihood({ g }: { g: Gap }) {
     <div className="likelihood">
       <h2 className="t-label">Is it still open?</h2>
       <p className="lk-figure">
-        <span className="lk-word">{BAND_LABEL[band]}</span>
+        <span className="lk-word">{measuredP(g) !== null ? bandLabel(g) : BAND_LABEL[band]}</span>
       </p>
       <p className="lk-text t-read">{basis}</p>
     </div>

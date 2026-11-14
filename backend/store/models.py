@@ -50,6 +50,8 @@ class Paper(Model):
     citations: int
     open_access: bool
     facets: dict[DimId, ValueId]
+    # Further values of a dimension the paper also states (the main one is in `facets`).
+    also_facets: dict[DimId, list[ValueId]] | None = None
 
 
 class Quote(Model):
@@ -75,6 +77,18 @@ class Confidence(Model):
     papers_checked: int
     # False while `extraction` is the default rather than a measured value.
     extraction_measured: bool | None = None
+    # Set only when the likelihood rests on measured parameters (model "v2"); see pipeline/confidence.py.
+    model: Literal["v2"] | None = None
+    expected: float | None = None
+    pi0: float | None = None
+    s: float | None = None
+    lambda_: float | None = Field(default=None, alias="lambda")
+    f: float | None = None
+    closing_papers: int | None = None
+    calibrated_on: int | None = None
+    verdict: Verdict | None = None
+    p: float | None = None
+    measured: bool | None = None
 
 
 class StudySketch(Model):

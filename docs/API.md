@@ -16,7 +16,7 @@ JSON over HTTPS; field names are camelCase and match `web/src/data/types.ts`. Wi
 | `GET /api/projects/{id}/build` | | `Job` summary: `{buildId, state, stages: [{name, state}], counters, error?}` or 404 if never built |
 | `GET /api/projects/{id}/build/events` | `?after=<seq>` or `Last-Event-ID` | SSE stream, see below |
 | `GET /api/projects/{id}/papers?x=&y=` | | `{x, y, counts: {"<xValue>|<yValue>": n}}` |
-| `GET /api/projects/{id}/papers?x=&y=&cell=<xValue>|<yValue>` | | `Paper[]` in that cell, most cited first |
+| `GET /api/projects/{id}/papers?x=&y=&cell=<xValue>|<yValue>` | | `Paper[]` in that cell, most cited first; a paper with two values of a dimension (`Paper.alsoFacets?: Record<DimId, ValueId[]>`, the main value stays in `facets`) is in each cell it fits |
 | `POST /api/projects/{id}/visit` | | `{ok: true}`; clears `sinceLastVisit` |
 
 `ProjectSummary` = `{id, topic, goal, window, status, dims, createdOn, builtOn?, coverage, coverageEstimated?, paperCount, gapCount, openGapCount, sinceLastVisit, demo}`.
@@ -44,6 +44,8 @@ Each event is `id: <seq>`, `event: <type>`, `data: <json>`. The stream replays e
 `Gap.closingPapers?` (integer) is how many candidate papers passed the two-sided check (both values answered "does" with an exact quote) on a gap with verdict `closed`; it is a lower bound, because only the first five closing candidates, most cited first, are confirmed unless none of them survives. `band_basis` says "found n papers ..." when it is present.
 
 `Gap.expected?` (number) is how many papers an unstudied combination would hold by chance, written by the gap detection stage on `empty-cell` gaps; a missing value counts as 0. The interface shows no percentage for how likely a gap is still open. It shows a band computed from `verdict` and `expected` (`gap_band` in `backend/pipeline/confidence.py`, `gapBand` in `web/src/data/generate.ts`): `closed` gives "Probably already studied"; `partial` gives "Uncertain"; `open` gives "Likely still open" when `expected` is at least 3, otherwise "Uncertain"; `unverified` has no band ("Not checked yet"). `confidence` and `pOpenOverride` stay on the gap and still drive ranking, with a `partial` verdict ranking at half the open value, but are not shown.
+
+Once `eval/results/likelihood.json` exists and qualifies (at least 30 backtest gaps and 20 sensitivity cells; see `load_likelihood` in `backend/pipeline/confidence.py`), the confidence stage stores a measured figure on checked unstudied-combination gaps: `confidence` gains `model: "v2"`, `measured: true`, `expected`, `pi0`, `s`, `lambda` (null until measured on 20 partly-open gaps), `f`, `closingPapers`, `calibratedOn`, `verdict` and `p`. The interface then shows "About 70% likely still open" and "Calibrated on n gaps from the backtest." instead of the band, recomputing the figure from these inputs (`measuredP` in `web/src/data/generate.ts`; it must agree with `p`). The band stays when `measured` is not true, when `verdict` no longer matches the gap's, and for a partly open gap while `lambda` is null. Cases shared by both implementations: `backend/tests/fixtures/likelihood_cases.json`.
 
 | Method & path | Body | Returns |
 | --- | --- | --- |

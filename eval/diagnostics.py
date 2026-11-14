@@ -14,7 +14,6 @@ The CLI reads the stored project read-only (eval/readonly.py) and never writes `
 from __future__ import annotations
 
 import argparse
-import copy
 import json
 import math
 import random
@@ -23,6 +22,7 @@ from collections import Counter
 from typing import Any
 
 from backend.pipeline import detect
+from backend.pipeline.base import has_value
 from backend.pipeline.screen import CITED_MIN_K, CITED_PAPERS_PER_K
 
 
@@ -64,11 +64,13 @@ def shuffle_test(
     for _ in range(runs):
         shuffled = [dict(p, facets=dict(p.get("facets") or {})) for p in rel]
         for d in usable:
+            # a paper's values of the dimension (main and secondary) move together
             holders = [p for p in shuffled if p["facets"].get(d["id"])]
-            values = [copy.copy(p["facets"][d["id"]]) for p in holders]
+            values = [(p["facets"][d["id"]], list((p.get("alsoFacets") or {}).get(d["id"]) or [])) for p in holders]
             rng.shuffle(values)
-            for p, v in zip(holders, values):
+            for p, (v, also) in zip(holders, values):
                 p["facets"][d["id"]] = v
+                p["alsoFacets"] = {**(p.get("alsoFacets") or {}), d["id"]: also}
         counts.append(len(detect.find_cells(_on_map(shuffled), usable, rf, [])))
     return {
         "runs": runs,
@@ -85,11 +87,14 @@ def shuffle_test(
 
 
 def _covers(p: dict[str, Any], a: tuple[str, str], b: tuple[str, str]) -> bool:
-    def has(dim: str, val: str) -> bool:
-        v = (p.get("facets") or {}).get(dim)
-        return val in v if isinstance(v, (list, tuple, set)) else v == val
+    return val_in(p, *a) and val_in(p, *b)
 
-    return has(*a) and has(*b)
+
+def val_in(p: dict[str, Any], dim: str, val: str) -> bool:
+    v = (p.get("facets") or {}).get(dim)
+    if isinstance(v, (list, tuple, set)):  # a list-valued facet is tolerated
+        return val in v or has_value(p, dim, val)
+    return has_value(p, dim, val)
 
 
 def split_test(

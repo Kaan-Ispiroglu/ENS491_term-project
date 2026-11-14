@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from pymongo.database import Database
 
 from backend.api.auth import User
+from backend.pipeline.base import has_value
 from backend.store.models import ChallengeBody, DismissBody, WatchEvent, dump
 from backend.store.mongo import get_db
 from backend.store.views import gap_view, map_papers, paper_view, project_gaps
@@ -60,7 +61,7 @@ def _neighbour_papers(db: Database, gap: dict[str, Any]) -> list[dict[str, Any]]
     near = [
         p
         for p in map_papers(db, gap["projectId"])
-        if any((p.get("facets") or {}).get(d) == v for d, v in cell.items())
+        if any(has_value(p, d, v) for d, v in cell.items())
     ]
     near.sort(key=lambda p: -int(p.get("citations") or 0))
     return [paper_view(p) for p in near[:NEIGHBOUR_LIMIT]]

@@ -81,14 +81,15 @@ class StageContext:
         cells: dict[str, int] = {}
         x, y = (self.dims + [{}, {}])[:2]
         for p in self.db.papers.find(
-            {"projectId": self.project_id, "relevant": {"$ne": False}}, {"year": 1, "facets": 1}
+            {"projectId": self.project_id, "relevant": {"$ne": False}}, {"year": 1, "facets": 1, "alsoFacets": 1}
         ):
             if p.get("year"):
                 years[str(p["year"])] = years.get(str(p["year"]), 0) + 1
-            f = p.get("facets") or {}
-            if x and y and f.get(x["id"]) and f.get(y["id"]):
-                k = f"{f[x['id']]}|{f[y['id']]}"
-                cells[k] = cells.get(k, 0) + 1
+            if x and y:
+                for va in paper_values(p, x["id"]):
+                    for vb in paper_values(p, y["id"]):
+                        k = f"{va}|{vb}"
+                        cells[k] = cells.get(k, 0) + 1
         await self.emit("years", {"counts": years})
         if x and y:
             await self.emit("cells", {"x": x["id"], "y": y["id"], "counts": cells})
@@ -107,6 +108,20 @@ class StageContext:
     def update_project(self, **fields: Any) -> None:
         self.db.projects.update_one({"_id": self.project_id}, {"$set": fields})
         self.project.update(fields)
+
+
+def paper_values(paper: dict[str, Any], dim_id: str) -> list[str]:
+    """The paper's values of one dimension: the primary value first, then `alsoFacets[dim_id]`."""
+    first = (paper.get("facets") or {}).get(dim_id)
+    out = [first] if first else []
+    for v in (paper.get("alsoFacets") or {}).get(dim_id) or []:
+        if v and v not in out:
+            out.append(v)
+    return out
+
+
+def has_value(paper: dict[str, Any], dim_id: str, value_id: str) -> bool:
+    return value_id in paper_values(paper, dim_id)
 
 
 def now() -> datetime:

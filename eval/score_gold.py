@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from eval.gold.schema import Annotation, header_values, load_annotations, load_header, quote_violations
-from eval.metrics import NONE, cohen_kappa, extraction_accuracy, per_dimension_f1, per_value_recall
+from eval.metrics import NONE, cohen_kappa, extraction_accuracy, gold_values, per_dimension_f1, per_value_recall
 
 ROOT = Path(__file__).resolve().parent
 RESULTS = ROOT / "results"
@@ -93,6 +93,39 @@ def _extractions_from_jsonl(path: Path) -> dict[str, dict[str, str]]:
     return out
 
 
+def _also_from_mongo(project_id: str) -> dict[str, dict[str, list[str]]]:
+    from backend.store.mongo import get_db
+
+    return {
+        p["id"]: dict(p.get("alsoFacets") or {})
+        for p in get_db().papers.find({"projectId": project_id}, {"id": 1, "alsoFacets": 1})
+    }
+
+
+def _also_from_jsonl(path: Path) -> dict[str, dict[str, list[str]]]:
+    rows = (json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
+    return {r["id"]: dict(r.get("alsoFacets") or {}) for r in rows if "id" in r}
+
+
+def with_secondary(
+    pred: dict[str, dict[str, str]], also: dict[str, dict[str, list[str]]], gold: dict[str, dict[str, str]]
+) -> dict[str, dict[str, str]]:
+    """A paper with a secondary value counts as correct if either of its values equals a gold value.
+
+    Where the main value is not a gold value but a secondary one is, the secondary value is scored in its place.
+    """
+    out = {pid: dict(row) for pid, row in pred.items()}
+    for pid, row in out.items():
+        for d, v in list(row.items()):
+            wanted = gold_values(gold.get(pid, {}).get(d))
+            if v in wanted:
+                continue
+            hit = next((s for s in (also.get(pid) or {}).get(d) or [] if s in wanted), None)
+            if hit:
+                row[d] = hit
+    return out
+
+
 def cmd_accuracy(args: argparse.Namespace) -> dict[str, Any]:
     if bool(args.project) == bool(args.extractions):
         raise ValueError("give exactly one of --project or --extractions")
@@ -102,6 +135,8 @@ def cmd_accuracy(args: argparse.Namespace) -> dict[str, Any]:
 
     gold = {pid: dict(ann.labels) for pid, ann in gold_ann.items()}
     pred = {pid: {d: extracted[pid].get(d, NONE) for d in dims} for pid in gold if pid in extracted}
+    also = _also_from_mongo(args.project) if args.project else _also_from_jsonl(args.extractions)
+    pred = with_secondary(pred, also, gold)
     # A gold paper the pipeline never extracted is a miss on every stated facet, not a skipped paper.
     pred_full = {pid: pred.get(pid, {}) for pid in gold}
 

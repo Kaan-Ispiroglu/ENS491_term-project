@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "dev:demo": "VITE_DEMO=1 vite",
-    "e2e": "node e2e/run.mjs"
+    "e2e": "node e2e/run.mjs",
+    "test:likelihood": "node e2e/likelihood.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

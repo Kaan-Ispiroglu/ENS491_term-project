@@ -47,6 +47,20 @@ def handle(system: str, prompt: str, schema: dict | None) -> dict:
                     if zlib.crc32(f"{title}|{dim_id}".encode()) % 13 == 0:
                         quote = _alter(hit)
                     facets.append({"dim": dim_id, "value": vid, "quote": quote})
+                    if "[also]" in abstract:
+                        # Marker in the paper text: give a second value of the dimension from another sentence.
+                        more = next(
+                            (
+                                (v2, s)
+                                for v2, l2 in values
+                                if v2 != vid
+                                for s in sentences
+                                if tokens(l2) and tokens(l2) <= tokens(s) and s != hit
+                            ),
+                            None,
+                        )
+                        if more:
+                            facets.append({"dim": dim_id, "value": more[0], "quote": more[1]})
                     break
         body = sentences[1:] or sentences
         limits = [s for s in body if re.search(r"however|limitation|future work", s, re.I)][:1]

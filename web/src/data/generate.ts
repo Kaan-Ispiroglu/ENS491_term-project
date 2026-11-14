@@ -63,6 +63,25 @@ function matches(facets: Record<DimId, ValueId>, pattern: Record<DimId, ValueId>
   return Object.entries(pattern).every(([d, v]) => facets[d] === v);
 }
 
+/** About one paper in ten also states a second value of one dimension (never one that would fill a hole). */
+function secondary(r: () => number, spec: PaperSpec, facets: Record<DimId, ValueId>): Partial<Paper> {
+  if (r() >= 0.1) return {};
+  const withValues = spec.dims.filter((d) => d.values.length > 1);
+  if (withValues.length === 0) return {};
+  const d = withValues[Math.floor(r() * withValues.length)];
+  const options = d.values.filter((v) => v.id !== facets[d.id] && !spec.holes.some((h) => matches({ ...facets, [d.id]: v.id }, h)));
+  if (options.length === 0) return {};
+  return { alsoFacets: { [d.id]: [options[Math.floor(r() * options.length)].id] } };
+}
+
+/** A paper's values of one dimension: the main one first, then any it also states. */
+export function paperValues(p: Paper, dim: DimId): ValueId[] {
+  const first = p.facets[dim];
+  const out = first ? [first] : [];
+  for (const v of p.alsoFacets?.[dim] ?? []) if (!out.includes(v)) out.push(v);
+  return out;
+}
+
 export function generatePapers(spec: PaperSpec): Paper[] {
   const r = rng(spec.seed);
   const [y0, y1] = spec.years;
@@ -94,6 +113,7 @@ export function generatePapers(spec: PaperSpec): Paper[] {
       citations: Math.floor(Math.pow(r(), 2.2) * 40 * (y1 - year + 1)),
       openAccess: r() > 0.32,
       facets,
+      ...secondary(r, spec, facets),
     });
   }
   return papers;
@@ -104,11 +124,12 @@ export const cellKey = (x: ValueId, y: ValueId) => `${x}|${y}`;
 export function countCells(papers: Paper[], xDim: DimId, yDim: DimId) {
   const counts = new Map<string, number>();
   for (const p of papers) {
-    const x = p.facets[xDim];
-    const y = p.facets[yDim];
-    if (!x || !y) continue;
-    const k = cellKey(x, y);
-    counts.set(k, (counts.get(k) ?? 0) + 1);
+    for (const x of paperValues(p, xDim)) {
+      for (const y of paperValues(p, yDim)) {
+        const k = cellKey(x, y);
+        counts.set(k, (counts.get(k) ?? 0) + 1);
+      }
+    }
   }
   return counts;
 }
@@ -121,11 +142,48 @@ export function pOpen(c: Confidence) {
 
 /** Internal number used for ranking and sorting only; the interface shows `gapBand`. A partly open gap counts half. */
 export function gapProbability(g: Gap): number | null {
+  const m = measuredP(g);
+  if (m !== null) return m;
   if (g.pOpenOverride !== undefined) return g.pOpenOverride;
   if (!g.confidence) return null;
   const p = pOpen(g.confidence);
   return g.verdict === 'partial' ? p / 2 : p;
 }
+
+const P_FLOOR_CLOSED = 0.01;
+
+/**
+ * Measured likelihood (model v2) recomputed from the inputs stored on the gap's confidence; null means show the band.
+ * Mirror of measured_p / probability_from_inputs in backend/pipeline/confidence.py; the shared cases are in
+ * backend/tests/fixtures/likelihood_cases.json (run `npm run test:likelihood`).
+ */
+export function likelihoodFromInputs(
+  c: Pick<Confidence, 'expected' | 'pi0' | 's' | 'lambda' | 'f' | 'closingPapers'>,
+  verdict: string,
+): number | null {
+  if (c.pi0 === undefined || c.s === undefined || c.f === undefined) return null;
+  const p0 = c.pi0 / (c.pi0 + (1 - c.pi0) * Math.exp(-Math.max(c.expected ?? 0, 0)));
+  if (verdict === 'open') return p0 / (p0 + (1 - p0) * (1 - c.s));
+  if (verdict === 'partial') {
+    if (c.lambda === undefined || c.lambda === null) return null;
+    return p0 / (p0 + (1 - p0) * Math.max(c.lambda, 1));
+  }
+  if (verdict === 'closed') {
+    const k = c.closingPapers ?? 0;
+    if (k < 1) return null;
+    const w = p0 * c.f ** k;
+    return Math.max(w / (w + (1 - p0)), P_FLOOR_CLOSED);
+  }
+  return null;
+}
+
+export function measuredP(g: Gap): number | null {
+  const c = g.confidence;
+  if (!c || c.measured !== true || c.model !== 'v2' || c.verdict !== g.verdict) return null;
+  return likelihoodFromInputs(c, g.verdict);
+}
+
+export const percentOf = (p: number) => Math.floor(p * 100 + 0.5);
 
 /** Mirror of gap_band in backend/pipeline/confidence.py. */
 export const LIKELY_EXPECTED = 3;
@@ -143,6 +201,8 @@ export const BAND_LABEL: Record<GapBand, string> = {
 };
 export const NO_BAND_LABEL = 'Not checked yet';
 export const bandLabel = (g: Gap) => {
+  const m = measuredP(g);
+  if (m !== null) return `About ${percentOf(m)}% likely still open`;
   const b = gapBand(g);
   return b ? BAND_LABEL[b] : NO_BAND_LABEL;
 };
@@ -157,6 +217,7 @@ export function bandBasis(g: Gap): string | null {
   const n = g.confidence?.papersChecked;
   let out = n !== undefined ? `The prior-work check read ${n} papers and ${found}.` : `The prior-work check ${found}.`;
   if (g.expected !== undefined) out += ` By chance alone this combination would be expected to hold about ${g.expected.toFixed(1)} papers.`;
+  if (measuredP(g) !== null) return `${out} Calibrated on ${g.confidence?.calibratedOn} gaps from the backtest.`;
   return `${out} ${CALIBRATION_NOTE}`;
 }
 

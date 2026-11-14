@@ -4,7 +4,9 @@ CONTRACT (other stages import these signatures):
   async def extract_papers(llm, dims, papers, topic) -> list[dict]
     One dict per input paper (same order): facets{dimId: valueId},
     facetEvidence{dimId: {"text", "span": [start, end]}}, claims[{"text", "span"}],
-    limitations[{"text", "span"}]. Every text is an exact substring of
+    limitations[{"text", "span"}]. `facets` is the main (first verified) value of a dimension;
+    a second verified value of the same dimension goes to alsoFacets{dimId: [valueId]} with its
+    own quote in alsoEvidence{dimId: {valueId: {"text", "span"}}} (at most MAX_ALSO per dimension). Every text is an exact substring of
     `evidence_text(paper)` and spans index into it. A facet without a verified
     quote or with an unknown value id is dropped. Does not write to the DB.
   def evidence_text(paper) -> str
@@ -27,6 +29,7 @@ BATCH_SIZE = 10
 CONCURRENCY = 4
 MAX_CLAIMS = 5
 MAX_LIMITATIONS = 3
+MAX_ALSO = 2  # secondary values kept per dimension
 
 SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -70,6 +73,8 @@ You place research papers on dimensions and extract what they state.
 For every paper listed, return one entry with its number n.
 - facets: for each dimension, choose a value id only if the title or abstract states it; otherwise use "none".
   Give the shortest sentence fragment that justifies the value, copied verbatim from the text.
+  If the paper clearly has two values of one dimension, give both as separate entries, each with its own
+  quote; the first is the main one.
 - claims: the paper's main findings, each copied verbatim from the text.
 - limitations: weaknesses, limitations or future-work admissions the authors state, each copied verbatim.
 Never paraphrase a quote. Never invent text. Leave a list empty when the text has nothing to give.
@@ -96,11 +101,15 @@ def _verify(dims: list[dict[str, Any]], paper: dict[str, Any], entry: dict[str, 
     """Keep only what passes `find_span` against the paper's text; returns (result, dropped)."""
     text = evidence_text(paper)
     valid = {d["id"]: {v["id"] for v in d["values"]} for d in dims}
-    out: dict[str, Any] = {"facets": {}, "facetEvidence": {}, "claims": [], "limitations": []}
+    out: dict[str, Any] = {
+        "facets": {}, "facetEvidence": {}, "alsoFacets": {}, "alsoEvidence": {}, "claims": [], "limitations": [],
+    }
     dropped = 0
     for f in entry.get("facets") or []:
         dim, value, quote = f.get("dim"), f.get("value"), f.get("quote") or ""
-        if value in (None, "", "none") or dim not in valid or dim in out["facets"]:
+        if value in (None, "", "none") or dim not in valid:
+            continue
+        if dim in out["facets"] and (value == out["facets"][dim] or len(out["alsoFacets"].get(dim, [])) >= MAX_ALSO):
             continue
         span = find_span(text, quote)
         if span is not None:
@@ -108,8 +117,13 @@ def _verify(dims: list[dict[str, Any]], paper: dict[str, Any], entry: dict[str, 
         if value not in valid[dim] or span is None:
             dropped += 1
             continue
-        out["facets"][dim] = value
-        out["facetEvidence"][dim] = {"text": text[span[0] : span[1]], "span": list(span)}
+        ev = {"text": text[span[0] : span[1]], "span": list(span)}
+        if dim not in out["facets"]:
+            out["facets"][dim] = value
+            out["facetEvidence"][dim] = ev
+        elif value not in out["alsoFacets"].get(dim, []):
+            out["alsoFacets"].setdefault(dim, []).append(value)
+            out["alsoEvidence"].setdefault(dim, {})[value] = ev
     for key, cap in (("claims", MAX_CLAIMS), ("limitations", MAX_LIMITATIONS)):
         seen: set[tuple[int, int]] = set()
         for c in entry.get(key) or []:

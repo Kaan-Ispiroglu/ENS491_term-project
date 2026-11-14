@@ -17,7 +17,7 @@ from typing import Any
 from backend.llm.router import get_router
 from backend.pipeline import extract as extract_mod
 from backend.pipeline import recheck, screen
-from backend.pipeline.base import StageContext, citations_as_of, dim_name, dim_value_label, find_span, now, today, tokens
+from backend.pipeline.base import StageContext, citations_as_of, dim_name, dim_value_label, find_span, has_value, now, today, tokens
 from backend.pipeline.report import compute_rank
 from backend.llm.prompts import system
 from backend.sources.openalex import OpenAlexError, get_openalex
@@ -82,7 +82,9 @@ def facts_for(paper: dict[str, Any], extraction: dict[str, Any], cell: dict[str,
         ev = (extraction.get("facetEvidence") or {}).get(d) or {}
         also = (extraction.get("also") or {}).get(d) or {}
         conf = (extraction.get("confirmed") or {}).get(d) or {}
-        if extraction.get("facets", {}).get(d) == v:
+        if extraction.get("facets", {}).get(d) == v or v in ((extraction.get("alsoFacets") or {}).get(d) or []):
+            if extraction.get("facets", {}).get(d) != v:
+                ev = ((extraction.get("alsoEvidence") or {}).get(d) or {}).get(v) or {}
             quote = conf.get("text") if conf.get("answer") == "does" and conf.get("value") == v else None
             out.append((dim_name(dims, d), dim_value_label(dims, d, v), quote or ev.get("text", "")))
         elif also.get("value") == v and also.get("answer") == "does":
@@ -184,7 +186,7 @@ def neighbours(map_papers: list[dict[str, Any]], cell: dict[str, str]) -> list[d
     """The three most cited map papers with each of the two values (the row and the column of the cell)."""
     out: dict[str, dict[str, Any]] = {}
     for d, v in cell.items():
-        group = [p for p in map_papers if (p.get("facets") or {}).get(d) == v]
+        group = [p for p in map_papers if has_value(p, d, v)]
         for p in sorted(group, key=lambda p: -(p.get("citations") or 0))[:3]:
             out[p["id"]] = p
     return list(out.values())

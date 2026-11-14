@@ -22,6 +22,7 @@ def paper_view(doc: dict[str, Any]) -> dict[str, Any]:
             citations=int(doc.get("citations") or 0),
             open_access=bool(doc.get("openAccess")),
             facets=doc.get("facets") or {},
+            also_facets=doc.get("alsoFacets") or None,
         )
     )
 

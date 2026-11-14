@@ -143,8 +143,13 @@ def covers(extraction: dict[str, Any], dim_id: str, value_id: str, strict: bool 
     """The paper has the value: assigned by the extraction, or found by the second look as its own work.
 
     In strict mode an assigned value only counts once the direct question confirmed it with "does".
+    A secondary value (`alsoFacets`) is an assigned value too: it came with its own verified quote,
+    so it counts in the default mode and needs the same confirmation in strict mode.
     """
-    if (extraction.get("facets") or {}).get(dim_id) == value_id:
+    assigned = (extraction.get("facets") or {}).get(dim_id) == value_id or value_id in (
+        (extraction.get("alsoFacets") or {}).get(dim_id) or []
+    )
+    if assigned:
         if not strict:
             return True
         conf = (extraction.get("confirmed") or {}).get(dim_id) or {}
@@ -189,7 +194,7 @@ async def confirm_closers(
     """
     asked = failed_n = 0
     for d, v in cell.items():
-        rows = [i for i in idx if (extractions[i].get("facets") or {}).get(d) == v and not covers(extractions[i], d, v, strict=True)]
+        rows = [i for i in idx if covers(extractions[i], d, v) and not covers(extractions[i], d, v, strict=True)]
         if not rows:
             continue
         failed: set[int] = set()

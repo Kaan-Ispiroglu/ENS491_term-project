@@ -12,7 +12,7 @@ from typing import Any
 import numpy as np
 
 from backend.llm.prompts import system
-from backend.pipeline.base import StageContext, dim_name, dim_value_label as _label, find_span, today, value_kind
+from backend.pipeline.base import StageContext, dim_name, dim_value_label as _label, find_span, has_value, paper_values, today, value_kind
 from backend.pipeline.confidence import UNCHECKED_P
 from backend.pipeline.factorize import factorization_scores
 from backend.pipeline.recheck import ask_value
@@ -34,6 +34,7 @@ MIN_DIM_FILL = float(os.environ.get("MIN_DIM_FILL", "0.4"))
 RECHECK_TOP = 12
 RECHECK_PAPERS = 60
 RECHECK_ROUNDS = 3
+MAX_ALSO = 2  # secondary values per dimension and paper
 
 
 def min_expected() -> float:
@@ -138,20 +139,23 @@ def find_cells(
             tot_a, tot_b = Counter(), Counter()
             rec_a, rec_b = Counter(), Counter()
             oa_a, oa_b = Counter(), Counter()
+            pair_papers = 0
             for p in papers:
-                f = p.get("facets") or {}
-                va, vb = f.get(a["id"]), f.get(b["id"])
+                vas = [v for v in paper_values(p, a["id"]) if v in ia]
+                vbs = [v for v in paper_values(p, b["id"]) if v in ib]
                 recent = bool(p.get("year") and p["year"] >= recent_from)
-                if va in ia:
+                for va in vas:
                     tot_a[va] += 1
                     rec_a[va] += recent
                     oa_a[va] += bool(p.get("openAccess"))
-                if vb in ib:
+                for vb in vbs:
                     tot_b[vb] += 1
                     rec_b[vb] += recent
                     oa_b[vb] += bool(p.get("openAccess"))
-                if va in ia and vb in ib:
-                    counts[ia[va], ib[vb]] += 1
+                for va in vas:
+                    for vb in vbs:
+                        counts[ia[va], ib[vb]] += 1
+                pair_papers += bool(vas and vbs)
             if counts.sum() == 0:
                 continue
             per_cell = counts.sum() / counts.size
@@ -197,6 +201,7 @@ def find_cells(
                             "rowCount": int(rows[ra]), "colCount": int(cols[cb]),
                             "totA": int(tot_a[va]), "totB": int(tot_b[vb]),
                             "pairTotal": int(counts.sum()),
+                            "pairPapers": pair_papers,
                             "feasibility": float(min(1.0, max(0.0, 0.3 + 0.4 * density + 0.3 * oa))),
                         }
                     )
@@ -256,14 +261,19 @@ def _approx(x: float) -> str:
 
 
 async def reread_cells(
-    ctx: StageContext, cells: list[dict[str, Any]], relevant: list[dict[str, Any]], asked: dict[tuple[str, str, str], bool]
+    ctx: StageContext, cells: list[dict[str, Any]], relevant: list[dict[str, Any]],
+    asked: dict[tuple[str, str, str], bool], second: bool = False,
 ) -> int:
-    """Second look at papers that state one value of a cell and leave the other dimension unassigned.
+    """Second look at papers that state one value of a cell and not the other.
 
-    An unassigned dimension is not evidence of absence. Each such paper is asked directly about the
-    missing value; a "yes" with an exact quote places the paper on that value (in memory and in the
-    database). Returns how many papers were newly placed. `asked` remembers (paper, dim, value)
-    questions so that none is put twice.
+    First round (`second=False`): papers whose other dimension is unassigned. An unassigned dimension
+    is not evidence of absence. Second round (`second=True`): papers whose other dimension is assigned
+    to a different value; a paper can have two values of one dimension. Each such paper is asked
+    directly about the missing value; a "does" with an exact quote places the paper on it: as its
+    value when the dimension is unassigned, otherwise as a secondary value (`alsoFacets`, at most
+    MAX_ALSO per dimension, never replacing the primary value). Returns how many papers were newly
+    placed. `asked` remembers (paper, dim, value) questions so that none is put twice. A cell's
+    `reread` count grows by the papers considered.
     """
     todo: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for c in cells:
@@ -272,10 +282,18 @@ async def reread_cells(
             (c["dimA"], c["valA"], c["dimB"], c["valB"]),
             (c["dimB"], c["valB"], c["dimA"], c["valA"]),
         ):
-            group = [
-                p for p in relevant
-                if (p.get("facets") or {}).get(have_d) == have_v and not (p.get("facets") or {}).get(miss_d)
-            ]
+            if second:
+                group = [
+                    p for p in relevant
+                    if has_value(p, have_d, have_v) and (p.get("facets") or {}).get(miss_d)
+                    and not has_value(p, miss_d, miss_v)
+                    and len((p.get("alsoFacets") or {}).get(miss_d) or []) < MAX_ALSO
+                ]
+            else:
+                group = [
+                    p for p in relevant
+                    if (p.get("facets") or {}).get(have_d) == have_v and not (p.get("facets") or {}).get(miss_d)
+                ]
             group.sort(key=lambda p: (-(p.get("citations") or 0), p["id"]))
             for p in group[:RECHECK_PAPERS]:
                 n += 1
@@ -283,21 +301,33 @@ async def reread_cells(
                 if key not in asked:
                     asked[key] = False
                     todo.setdefault((miss_d, miss_v), []).append(p)
-        c["reread"] = n
+        c["reread"] = c.get("reread", 0) + n
     placed = 0
     for (d, v), papers in todo.items():
         answers = await ask_value(ctx.llm, ctx.dims, d, v, papers, ctx.project.get("topic", ""))
         for p, a in zip(papers, answers):
-            if not a or a["answer"] != "does" or (p.get("facets") or {}).get(d):
+            if not a or a["answer"] != "does" or has_value(p, d, v):
                 continue
-            asked[(p["id"], d, v)] = True
-            p.setdefault("facets", {})[d] = v
-            p.setdefault("facetEvidence", {})[d] = {"text": a["text"], "span": a["span"]}
-            ctx.db.papers.update_one(
-                {"_id": p["_id"]},
-                {"$set": {f"facets.{d}": v, f"facetEvidence.{d}": {"text": a["text"], "span": a["span"]},
-                          f"facetSource.{d}": "second-look"}},
-            )
+            ev = {"text": a["text"], "span": a["span"]}
+            if not (p.get("facets") or {}).get(d):
+                asked[(p["id"], d, v)] = True
+                p.setdefault("facets", {})[d] = v
+                p.setdefault("facetEvidence", {})[d] = ev
+                ctx.db.papers.update_one(
+                    {"_id": p["_id"]},
+                    {"$set": {f"facets.{d}": v, f"facetEvidence.{d}": ev, f"facetSource.{d}": "second-look"}},
+                )
+            else:
+                have = p.setdefault("alsoFacets", {}).setdefault(d, [])
+                if len(have) >= MAX_ALSO:
+                    continue
+                asked[(p["id"], d, v)] = True
+                have.append(v)
+                p.setdefault("alsoEvidence", {}).setdefault(d, {})[v] = ev
+                ctx.db.papers.update_one(
+                    {"_id": p["_id"]},
+                    {"$addToSet": {f"alsoFacets.{d}": v}, "$set": {f"alsoEvidence.{d}.{v}": ev}},
+                )
             placed += 1
     return placed
 
@@ -313,7 +343,7 @@ def cell_gap(ctx: StageContext, c: dict[str, Any]) -> dict[str, Any]:
         "id": gap_id(ctx.project_id, list(cell.items())),
         "kind": "empty-cell",
         "title": f"{la} × {lb}",
-        "claim": f"None of the {c['pairTotal']} papers that state both {na.lower()} and {nb.lower()} combine {la_l} with {lb_l}.",
+        "claim": f"None of the {c.get('pairPapers', c['pairTotal'])} papers that state both {na.lower()} and {nb.lower()} combine {la_l} with {lb_l}.",
         "cell": cell,
         "cells2d": True,
         "detectorScore": c["score"],
@@ -323,11 +353,11 @@ def cell_gap(ctx: StageContext, c: dict[str, Any]) -> dict[str, Any]:
         "grounds": [
             f"{c.get('totA', c['rowCount'])} papers on the map use {la_l}; {c['rowCount']} of them also state {nb_l}.",
             f"{c.get('totB', c['colCount'])} papers on the map cover {lb_l}; {c['colCount']} of them also state {na_l}.",
-            f"0 of {c['pairTotal']} papers that state both {na_l} and {nb_l} combine the two.",
+            f"0 of {c.get('pairPapers', c['pairTotal'])} papers that state both {na_l} and {nb_l} combine the two.",
             f"If the two were unrelated, about {_approx(c['expected'])} of those papers would combine them.",
             *(
                 [
-                    f"{c['reread']} papers that state only one of the two were read again for the other; "
+                    f"{c['reread']} papers that state one of the two were read again for the other; "
                     "none of them covers it."
                 ]
                 if c.get("reread")
@@ -514,6 +544,17 @@ async def run(ctx: StageContext) -> None:
         placed_total += placed
         if placed:
             cells = find_cells(on_map(), usable, recent_from, known)
+    # Second round, for the cells that survived the first: a paper that states one value and has the
+    # other dimension on a different value may have both values of that dimension.
+    top = cells[:RECHECK_TOP]
+    for c in top:
+        c["reread"] = seen_cells.get(frozenset({(c["dimA"], c["valA"]), (c["dimB"], c["valB"])}), 0)
+    placed = await reread_cells(ctx, top, relevant, asked, second=True)
+    for c in top:
+        seen_cells[frozenset({(c["dimA"], c["valA"]), (c["dimB"], c["valB"])})] = c["reread"]
+    placed_total += placed
+    if placed:
+        cells = find_cells(on_map(), usable, recent_from, known)
     for c in cells:
         c["reread"] = seen_cells.get(frozenset({(c["dimA"], c["valA"]), (c["dimB"], c["valB"])}), 0)
     if asked:

@@ -36,7 +36,7 @@ from backend.llm.router import LLMRouter, get_router, set_router
 from backend.pipeline import extract as extract_mod
 from backend.pipeline import recheck, tribunal
 from backend.pipeline.base import StageContext, dim_value_label
-from backend.pipeline.confidence import gap_probability
+from backend.pipeline.confidence import gap_probability, load_likelihood, p_before_check
 from backend.pipeline.harvest import year_bands
 from backend.sources.openalex import get_openalex
 from backend.store.mongo import get_db
@@ -173,6 +173,8 @@ def predictions_from_db(pid: str, dims: list[dict[str, Any]], order: str = "rank
                 "verdict": g.get("verdict"),
                 "detectorScore": g.get("detectorScore"),
                 "studiedAtT": g.get("verdict") == "closed",
+                "expected": g.get("expected"),
+                "closingPapers": g.get("closingPapers"),
             }
         )
     return out
@@ -361,7 +363,7 @@ def reliability_data(probs: list[float], outcomes: list[int]) -> dict[str, list]
 def write_predictions_csv(path: Path, preds: list[dict[str, Any]], cutoff: date) -> None:
     with path.open("w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["rank", "cell", "labels", "p_open", "verdict", "studied_at_cutoff", "detector_score", "filled", "fill_date", "days_to_fill"])
+        w.writerow(["rank", "cell", "labels", "p_open", "verdict", "studied_at_cutoff", "detector_score", "filled", "fill_date", "days_to_fill", "expected", "closing_papers"])
         for p in preds:
             days = metrics.time_to_fill(cutoff, [p["fillDate"]]) if p.get("fillDate") else None
             w.writerow(
@@ -376,6 +378,8 @@ def write_predictions_csv(path: Path, preds: list[dict[str, Any]], cutoff: date)
                     "" if p["filled"] is None else int(p["filled"]),
                     p["fillDate"] or "",
                     "" if days is None else int(days),
+                    "" if p.get("expected") is None else round(float(p["expected"]), 4),
+                    "" if p.get("closingPapers") is None else int(p["closingPapers"]),
                 ]
             )
 
@@ -436,10 +440,13 @@ async def run_episode(
             log(f"[{ep.name}] ablation {name}")
             if name == "no-prior-work":
                 ranked = predictions_from_db(main, ep.dims, order="detector")
+                params = load_likelihood()
                 p0 = abl.no_check_p_open()
                 checked = {p["key"] for p in methods["pipeline"] if p["pOpen"] is not None}
                 for p in ranked:
-                    p["pOpen"] = p0 if p["key"] in checked else None
+                    # Measured parameters: P0 from the cell's own expected count; otherwise the fixed prior.
+                    own = p0 if params is None else p_before_check(float(p.get("expected") or 0), params["pi0"])
+                    p["pOpen"] = own if p["key"] in checked else None
                 methods["ablation:no-prior-work"] = ranked
             elif name == "citation-sampling":
                 pid = create_project(ep, f"{variant}-citations")

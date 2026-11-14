@@ -16,7 +16,7 @@ from pymongo.database import Database
 
 from backend.api.auth import User
 from backend.jobs import runner
-from backend.pipeline.base import today
+from backend.pipeline.base import has_value, paper_values, today
 from backend.store.models import CreateProject, Dimension, ScopeUpdate, dump
 from backend.store.mongo import get_db
 from backend.store.views import map_papers, paper_view, project_summary, project_view
@@ -253,16 +253,16 @@ def project_papers(
     if cell is None:
         counts: dict[str, int] = {}
         for p in papers:
-            f = p.get("facets") or {}
-            if x in f and y in f:
-                key = f"{f[x]}|{f[y]}"
-                counts[key] = counts.get(key, 0) + 1
+            for vx in paper_values(p, x):
+                for vy in paper_values(p, y):
+                    key = f"{vx}|{vy}"
+                    counts[key] = counts.get(key, 0) + 1
         return {"x": x, "y": y, "counts": counts}
     parts = cell.split("|")
     if len(parts) != 2:
         raise HTTPException(400, "A cell is written as the x value and the y value, joined by a bar.")
     cx, cy = parts
-    in_cell = [p for p in papers if (p.get("facets") or {}).get(x) == cx and (p.get("facets") or {}).get(y) == cy]
+    in_cell = [p for p in papers if has_value(p, x, cx) and has_value(p, y, cy)]
     in_cell.sort(key=lambda p: -int(p.get("citations") or 0))
     return [paper_view(p) for p in in_cell]
 

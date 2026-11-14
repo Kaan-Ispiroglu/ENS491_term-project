@@ -2,7 +2,7 @@
 // (papers, counts, gaps, verdicts) and cites what it uses. The real version
 // sends the same context to /api/query; the reply shape stays the same.
 
-import { bandBasis, bandLabel, cellKey, countCells, rankGap } from './generate';
+import { bandBasis, bandLabel, cellKey, countCells, paperValues, rankGap } from './generate';
 import type { Question } from './conversation';
 import type { Dimension, DimValue, Gap, GapKind, Paper, Project } from './types';
 
@@ -298,7 +298,7 @@ function answerCore(raw: string, ctx: AssistantContext): Reply {
     if (b) {
       const n = countCells(p.papers, a.dim.id, b.dim.id).get(cellKey(a.value.id, b.value.id)) ?? 0;
       const papers = p.papers
-        .filter((x) => x.facets[a.dim.id] === a.value.id && x.facets[b.dim.id] === b.value.id)
+        .filter((x) => paperValues(x, a.dim.id).includes(a.value.id) && paperValues(x, b.dim.id).includes(b.value.id))
         .sort((x, y) => y.citations - x.citations)
         .slice(0, 3);
       const gap = p.gaps.find((gg) => gg.cell?.[a.dim.id] === a.value.id && gg.cell?.[b.dim.id] === b.value.id);

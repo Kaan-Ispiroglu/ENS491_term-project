@@ -8,11 +8,11 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { DepthLegend, FieldMap, cellRef } from '../components/FieldMap';
 import { Icon } from '../components/Icon';
 import { KIND_LABEL, KIND_PLURAL, Band, KindGlyph, VerdictStamp } from '../components/Marks';
-import { cellKey, countCells, gapBand, rankGap } from '../data/generate';
+import { cellKey, countCells, gapBand, paperValues, rankGap } from '../data/generate';
 import { pendingView } from '../components/Pending';
 import { isSetAside, useStore, visibleGaps } from '../data/store';
 import { useProject } from '../data/useProject';
-import type { Gap, GapKind, Project } from '../data/types';
+import type { Gap, GapKind, Paper, Project } from '../data/types';
 import type { Answer } from '../data/conversation';
 import { GOAL_LABEL } from './Home';
 import { NotFound } from './NotFound';
@@ -328,9 +328,15 @@ function CellInspector({
   const [xv, yv] = cellKeyStr.split('|');
   const xDim = p.dims.find((d) => d.id === xId)!;
   const yDim = p.dims.find((d) => d.id === yId)!;
-  const papers = p.papers.filter((x) => x.facets[xId] === xv && x.facets[yId] === yv).sort((a, b) => b.citations - a.citations);
+  const papers = p.papers.filter((x) => paperValues(x, xId).includes(xv) && paperValues(x, yId).includes(yv)).sort((a, b) => b.citations - a.citations);
   const xl = xDim.values.find((v) => v.id === xv)?.label;
   const yl = yDim.values.find((v) => v.id === yv)?.label;
+  /** Labels of the paper's values on these two dimensions other than the ones of this cell. */
+  const otherValues = (x: Paper) =>
+    [
+      ...paperValues(x, xId).filter((v) => v !== xv).map((v) => xDim.values.find((d) => d.id === v)?.label ?? v),
+      ...paperValues(x, yId).filter((v) => v !== yv).map((v) => yDim.values.find((d) => d.id === v)?.label ?? v),
+    ].filter((l, i, all) => all.indexOf(l) === i);
   const firstYear = papers.length ? Math.min(...papers.map((x) => x.year)) : null;
   const { mode, splitValue } = useStore();
   const nav = useNavigate();
@@ -425,6 +431,7 @@ function CellInspector({
             <span className="paper-meta">
               Cited {x.citations} times{x.openAccess ? ' · open access' : ''}
             </span>
+            {otherValues(x).length > 0 && <span className="paper-meta">also: {otherValues(x).join(', ')}</span>}
           </li>
         ))}
       </ol>

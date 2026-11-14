@@ -15,7 +15,7 @@ from typing import Any
 
 from backend.llm.prompts import system
 from backend.pipeline import extract as extract_mod
-from backend.pipeline.base import StageContext, dim_value_label, find_span, now
+from backend.pipeline.base import StageContext, dim_value_label, find_span, has_value, now
 
 try:  # written by the confidence stage; the local version below mirrors its formula
     from backend.pipeline.confidence import rank as _rank
@@ -73,14 +73,25 @@ def compute_rank(gap: dict[str, Any]) -> float:
     return float(gap.get("detectorScore") or 0) * p_open(gap) * (0.5 + float(gap.get("feasibility") or 0) / 2)
 
 
+def _value_evidence(p: dict[str, Any], dim_id: str, value_id: str) -> dict[str, Any] | None:
+    """The quote for the paper's value `value_id` (primary or secondary); the primary's if it has no match."""
+    if (p.get("facets") or {}).get(dim_id) != value_id:
+        ev = ((p.get("alsoEvidence") or {}).get(dim_id) or {}).get(value_id)
+        if ev:
+            return ev
+        if has_value(p, dim_id, value_id):
+            return None
+    return (p.get("facetEvidence") or {}).get(dim_id)
+
+
 def gather_evidence(papers: list[dict[str, Any]], cell: dict[str, str]) -> list[dict[str, Any]]:
     """Verified quotations from the most cited papers on the gap's neighbouring cells."""
-    near = [p for p in papers if any((p.get("facets") or {}).get(d) == v for d, v in cell.items())]
+    near = [p for p in papers if any(has_value(p, d, v) for d, v in cell.items())]
     near.sort(key=lambda p: -(p.get("citations") or 0))
     out: list[dict[str, Any]] = []
     for p in near[:5]:
         src = extract_mod.evidence_text(p)
-        items = [(p.get("facetEvidence") or {}).get(d) for d in cell]
+        items = [_value_evidence(p, d, v) for d, v in cell.items()]
         items += (p.get("claims") or [])[:1] + (p.get("limitations") or [])[:1]
         seen: set[str] = set()
         for it in items:

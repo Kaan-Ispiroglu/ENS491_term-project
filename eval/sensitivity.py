@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from backend.pipeline import detect, tribunal
-from backend.pipeline.base import StageContext, dim_name, dim_value_label, value_kind
+from backend.pipeline.base import StageContext, dim_name, dim_value_label, paper_values, value_kind
 from backend.pipeline.coverage import wilson
 
 RESULTS = Path(__file__).resolve().parent / "results"
@@ -51,11 +51,13 @@ def stratum_of(n: int) -> str:
     raise ValueError(f"no stratum for {n} papers")
 
 
-def _values(facets: dict[str, Any], dim: str) -> list[str]:
-    v = (facets or {}).get(dim)
-    if v is None or v == "":
-        return []
-    return [str(x) for x in v] if isinstance(v, (list, tuple)) else [str(v)]
+def _values(paper: dict[str, Any], dim: str) -> list[str]:
+    """The paper's values of a dimension, as `find_cells` counts them (`paper_values`); a list-valued facet is tolerated."""
+    v = (paper.get("facets") or {}).get(dim)
+    if isinstance(v, (list, tuple)):
+        paper = {**paper, "facets": {**paper["facets"], dim: v[0] if v else None}, "alsoFacets": {
+            **(paper.get("alsoFacets") or {}), dim: [str(x) for x in v[1:]] + list((paper.get("alsoFacets") or {}).get(dim) or [])}}
+    return [str(x) for x in paper_values(paper, dim)]
 
 
 def cell_inventory(papers: list[dict[str, Any]], dims: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -73,8 +75,8 @@ def cell_inventory(papers: list[dict[str, Any]], dims: list[dict[str, Any]]) -> 
         kb = {v["id"]: value_kind(v) for v in b["values"]}
         counts: dict[tuple[str, str], int] = {}
         for p in on_map:
-            for va in _values(p["facets"], a["id"]):
-                for vb in _values(p["facets"], b["id"]):
+            for va in _values(p, a["id"]):
+                for vb in _values(p, b["id"]):
                     if ka.get(va) == "choice" and kb.get(vb) == "choice":
                         counts[(va, vb)] = counts.get((va, vb), 0) + 1
         for (va, vb), n in sorted(counts.items()):

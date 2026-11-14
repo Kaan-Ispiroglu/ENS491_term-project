@@ -1,0 +1,128 @@
+{
+ "note": "Shared by backend/tests/test_confidence.py and web/e2e/likelihood.mjs. p computed by hand (see hand), tolerance 1e-6.",
+ "cases": [
+  {
+   "name": "open, nothing expected by chance",
+   "params": {
+    "pi0": 0.5,
+    "s": 0.6,
+    "lambda": 3.0,
+    "f": 0.1
+   },
+   "verdict": "open",
+   "expected": 0,
+   "p0": 0.5,
+   "p": 0.714286,
+   "percent": 71,
+   "hand": "P0 = .5/(.5+.5*1) = .5; P = .5/(.5+.5*(1-.6)) = .5/.7 = 0.714286"
+  },
+  {
+   "name": "open, two papers expected",
+   "params": {
+    "pi0": 0.5,
+    "s": 0.6,
+    "lambda": 3.0,
+    "f": 0.1
+   },
+   "verdict": "open",
+   "expected": 2,
+   "p0": 0.880797,
+   "p": 0.948646,
+   "percent": 95,
+   "hand": "exp(-2)=.135335; P0 = .5/(.5+.5*.135335)=.880797; P = .880797/(.880797+.119203*.4)=.880797/.928478=0.948646"
+  },
+  {
+   "name": "open, detection rate zero leaves P0",
+   "params": {
+    "pi0": 0.5,
+    "s": 0.0,
+    "lambda": 3.0,
+    "f": 0.1
+   },
+   "verdict": "open",
+   "expected": 2,
+   "p0": 0.880797,
+   "p": 0.880797,
+   "percent": 88,
+   "hand": "1-s=1 so P = P0 = 0.880797"
+  },
+  {
+   "name": "partial, lambda 3",
+   "params": {
+    "pi0": 0.5,
+    "s": 0.6,
+    "lambda": 3.0,
+    "f": 0.1
+   },
+   "verdict": "partial",
+   "expected": 0,
+   "p0": 0.5,
+   "p": 0.25,
+   "percent": 25,
+   "hand": "P0=.5; P = .5/(.5+.5*3) = 0.25"
+  },
+  {
+   "name": "partial, lambda below 1 is clamped to 1",
+   "params": {
+    "pi0": 0.5,
+    "s": 0.6,
+    "lambda": 0.5,
+    "f": 0.1
+   },
+   "verdict": "partial",
+   "expected": 0,
+   "p0": 0.5,
+   "p": 0.5,
+   "percent": 50,
+   "hand": "max(.5,1)=1; P = .5/(.5+.5) = 0.5"
+  },
+  {
+   "name": "closed by one paper",
+   "params": {
+    "pi0": 0.5,
+    "s": 0.6,
+    "lambda": 3.0,
+    "f": 0.1
+   },
+   "verdict": "closed",
+   "expected": 0,
+   "p0": 0.5,
+   "p": 0.090909,
+   "percent": 9,
+   "hand": "P0=.5; w=.5*.1=.05; P=.05/(.05+.5)=0.090909",
+   "closingPapers": 1
+  },
+  {
+   "name": "closed by two papers, two expected",
+   "params": {
+    "pi0": 0.5,
+    "s": 0.6,
+    "lambda": 3.0,
+    "f": 0.1
+   },
+   "verdict": "closed",
+   "expected": 2,
+   "p0": 0.880797,
+   "p": 0.068806,
+   "percent": 7,
+   "hand": "P0=.880797; w=.880797*.01=.008808; P=.008808/(.008808+.119203)=0.068806",
+   "closingPapers": 2
+  },
+  {
+   "name": "closed by three papers is floored",
+   "params": {
+    "pi0": 0.5,
+    "s": 0.6,
+    "lambda": 3.0,
+    "f": 0.1
+   },
+   "verdict": "closed",
+   "expected": 0,
+   "p0": 0.5,
+   "p": 0.01,
+   "percent": 1,
+   "hand": "w=.5*.001=.0005; P=.0005/.5005=.000999 -> floor 0.01",
+   "closingPapers": 3
+  }
+ ]
+}

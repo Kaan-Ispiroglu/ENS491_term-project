@@ -31,7 +31,7 @@ COLLECTIONS: dict[str, str] = {
     "papers": "_id='{projectId}:{workId}', projectId, id (OpenAlex W id), title, authors (display string), "
     "authorList[], year, publicationDate, venue, citations, openAccess, doi, abstract, referencedWorks[], channels[] "
     "('A' keyword, 'B' semantic, 'S' snowball), queries[], relevant (bool|None), relevanceWhy, "
-    "facets{dimId: valueId}, facetEvidence{dimId: {text, span[2]}}, claims[{text, span}], "
+    "facets{dimId: valueId}, facetEvidence{dimId: {text, span[2]}}, alsoFacets{dimId: [valueId]}, alsoEvidence{dimId: {valueId: {text, span[2]}}}, claims[{text, span}], "
     "limitations[{text, span}], extractedAt?, abstractSource (openalex|crossref|semanticscholar)",
     "gaps": "_id=id, projectId, + every field of the Gap model (camelCase), cells2d (bool), watched (bool), "
     "dismissed (reason|None), rank (float), scores{neighbour, factorization}, tribunal{queries[], candidates[{id, title, authors, year, doi, facets, match}], checkedAt}, "

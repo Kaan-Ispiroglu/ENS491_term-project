@@ -16,6 +16,7 @@ Layout:
 | `gold/export_sample.py` | Exports a year-stratified sample of a built map for annotation. |
 | `score_gold.py` | Annotator agreement (κ) and extraction accuracy against the adjudicated gold file. |
 | `calibration.py` | Reliability diagram and Brier/ECE for P(open). |
+| `fit_likelihood.py` | Fits pi0 for the per-gap likelihood from backtest predictions and writes `results/likelihood.json` (with `--write`); until that file qualifies the interface shows bands. |
 | `results/` | Generated outputs (JSON and PNG). |
 | `gold/` | Annotation files, header JSON, adjudicated gold. |
 | `backtest.py` | Forecasting backtest CLI: runs an episode, scores it, writes `results/<episode>/`, pools `summary.csv` / `summary.md`. |

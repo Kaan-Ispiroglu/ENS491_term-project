@@ -29,6 +29,8 @@ export interface Paper {
   citations: number;
   openAccess: boolean;
   facets: Record<DimId, ValueId>;
+  /** Further values of a dimension the paper also states; the main one is in `facets`. */
+  alsoFacets?: Record<DimId, ValueId[]>;
 }
 
 export type GapKind = 'empty-cell' | 'bridge' | 'contradiction' | 'persistent';
@@ -60,6 +62,26 @@ export interface Confidence {
   papersChecked: number;
   /** False while the extraction figure is an assumed default, not yet measured on a gold set. */
   extractionMeasured?: boolean;
+  /** Present only when the likelihood rests on measured parameters; the web recomputes it from these inputs. */
+  model?: 'v2';
+  /** Papers the combination would hold by chance. */
+  expected?: number;
+  /** Share of empty combinations that are truly unstudied. */
+  pi0?: number;
+  /** Detection rate of the prior-work check. */
+  s?: number;
+  /** Likelihood ratio for a partly open verdict; null while not measured. */
+  lambda?: number | null;
+  /** Chance a confirmed closing paper is wrong. */
+  f?: number;
+  closingPapers?: number;
+  /** Backtest gaps the parameters were fitted on. */
+  calibratedOn?: number;
+  /** Verdict the figure was computed for; the percentage is shown only while it still matches. */
+  verdict?: Verdict;
+  /** The probability as computed by the backend; measuredP must agree with it. */
+  p?: number;
+  measured?: boolean;
 }
 
 export interface StudySketch {
