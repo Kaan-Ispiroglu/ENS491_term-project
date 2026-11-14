@@ -1,5 +1,7 @@
 # Implementation spec: what is left from the method review
 
+**Status 2026-11-15:** P1–P8 are implemented (see `docs/HANDOFF.md` §0 for what exists and what still needs a live check). P9 and the validation table at the end are open; both need live runs.
+
 Written 2026-11-14 for a later session on another model. The design decisions are made here, with the reason for each; the work that remains is implementation. Read `CLAUDE.md`, `docs/HANDOFF.md` §0 and the finding in `docs/METHOD_REVIEW.md` that a package refers to before starting it.
 
 Rules that apply to every package:

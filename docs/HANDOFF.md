@@ -29,6 +29,36 @@ Method review, fixes, evaluation start and a branch review. Branch `redesign/gap
 
 Live check on the battery map (stored papers, real models, about 60 calls): 22 reported gaps became 5; the re-read of 224 abstracts placed 4 papers, including the two that contradicted "Hybrid physics-informed × Remaining useful life coupling"; replaying the prior-work check on stored candidates turned the two wrong "partly open" verdicts into "already studied". The stored maps in `data/store.json` were **not** rebuilt and still show the old gaps.
 
+### Added on 2026-11-15: packages P1–P8 of `docs/IMPLEMENTATION_SPEC.md`
+
+All implemented and committed (350 offline tests, web build, `npm run test:likelihood` and the demo e2e pass). None of it has run against live services yet.
+
+| Package | What now exists |
+| --- | --- |
+| P1 | Values carry a kind (choice / groups several cases / describes something missing); only choice × choice combinations can be gaps. Implausible combinations are set aside and restorable (`setAside`, `project.restored`). |
+| P2 | A paper closes a gap only if both values pass the direct question with a quote; `closingPapers` is stored. If every confirmation call fails the gap stays unchecked. |
+| P3 | Backtests drop undated papers at the cutoff, use citations as of the cutoff (`citations_as_of`), and key the ground-truth cache by dimensions and matcher version. |
+| P4 | Secondary values per dimension (`alsoFacets`, `alsoEvidence`); `paper_values` / `has_value` in `base.py` decide cell membership everywhere. |
+| P5 | Frequently cited papers with no abstract are placed from their titles (`titleOnly`, cap `TITLE_ONLY_MAX`=200). |
+| P6 | `eval/sensitivity.py` (detection rate of the prior-work check; **dry run only so far**) and `eval/diagnostics.py` (shuffle, split and citation-list checks). |
+| P7 | Per-gap likelihood in `confidence.py`, mirrored in `generate.ts`; a percentage is shown only when `eval/results/likelihood.json` exists with ≥ 30 backtest gaps and ≥ 20 sensitivity cells. That file does not exist, so the band is shown. `eval/fit_likelihood.py --write` creates it. |
+| P8 | Items 1–7 done. Item 8 (delete the mushroom project) is for a person. |
+
+Not done: **P9** (detector-score decision) needs the first live backtest.
+
+Free result worth knowing: `python -m eval.diagnostics --project battery-state-of-health-dgux` on the *stored* (old) map with the new rules gives 6 empty combinations against 1.6 expected from shuffled data (0.3% of shuffles reach 6). Before the fixes it was 22 against 14.
+
+Things to check on the first live build, because only fakes have exercised them:
+- OpenAlex `counts_by_year` really arrives in the shape `normalize` expects (P3).
+- Secondary values from extraction: read 20 with their quotes; if more than about one in five is wrong, drop the extraction prompt change and keep only the re-read source (P4 risk note in the spec).
+- Title-only papers: there is no minimum citation count, so on a topic with few cited abstract-less results the cap can fill with uncited ones; the two-value rule is the only guard. Read a sample.
+- The scope editor's value-kind select, the set-aside list, the "also:" line and the "Title only" tag have been built and type-checked but not looked at in a browser with real data.
+- Known limitation: a gap closed by the prior-work check that also has any finished DOI challenge is carried over as closed by the user on a rebuild.
+
+Updated dry-run bounds for `eval/episodes/llm-hallucination-detection.json` (they replace the figures in item 2 below): pipeline only ≤ 364 OpenAlex requests and ≤ 392 model calls, about $1.02; with all baselines and ablations ≤ 1,235 and ≤ 1,087, about $3.22. Detection-rate run on the battery map, 30 cells: ≤ 480 and ≤ 300, about $1.12.
+
+Order for the live runs, each needing an OK on cost: (1) rebuild the battery map and fill in the before/after table at the end of the spec; (2) first backtest episode, pipeline only; (3) detection-rate run; (4) read 30 closing papers by hand, then `eval.fit_likelihood`; (5) P9.
+
 ### What is waiting on a person
 
 1. **Annotate topic 1.** `eval/gold/llm-hallucination-detection_annotate.csv` (100 papers, 2020–2025) with `…_dimensions.json`. Copy once per annotator, follow `eval/gold/ANNOTATION_GUIDE.md` (record `none` for "not stated"; two values as `a|b`). It was exported from map `hallucination-detection-7mc3`, whose four dimensions differ from the backtest episode's three; say if topic 1 should be the battery map instead.
