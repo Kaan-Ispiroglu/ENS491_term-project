@@ -16,6 +16,8 @@ from datetime import date, datetime
 import numpy as np
 
 NONE = "none"
+# A gold label may hold two values for one dimension, written "a|b" (see gold/ANNOTATION_GUIDE.md).
+MULTI_SEP = "|"
 
 Labeling = Mapping[str, Mapping[str, str | None]]
 
@@ -24,6 +26,13 @@ def _label(value: str | None) -> str:
     if value is None or value == "":
         return NONE
     return value
+
+
+def gold_values(value: str | None) -> frozenset[str]:
+    """The set of values a gold label states: {"a"} for "a", {"a", "b"} for "a|b", {NONE} for none or empty."""
+    label = _label(value)
+    parts = frozenset(x.strip() for x in label.split(MULTI_SEP) if x.strip())
+    return parts or frozenset({NONE})
 
 
 def _to_date(value: date | datetime | str) -> date:
@@ -94,16 +103,17 @@ def _count(gold: Labeling, pred: Labeling) -> dict[str, DimensionScore]:
     for pid, g_row in gold.items():
         p_row = pred.get(pid, {})
         for d in counts:
-            g = _label(g_row.get(d))
+            g = gold_values(g_row.get(d))
             p = _label(p_row.get(d))
-            if g == NONE and p == NONE:
+            if g == {NONE} and p == NONE:
                 continue
-            if g == p:
+            # A paper with two gold values is matched by either one.
+            if p in g:
                 counts[d][0] += 1
                 continue
             if p != NONE:
                 counts[d][1] += 1
-            if g != NONE:
+            if g != {NONE}:
                 counts[d][2] += 1
     return {d: DimensionScore(*c) for d, c in counts.items()}
 
@@ -153,13 +163,36 @@ def extraction_accuracy(gold: Labeling, pred: Labeling) -> float:
     for pid, g_row in gold.items():
         p_row = pred.get(pid, {})
         for d, g_val in g_row.items():
-            g = _label(g_val)
-            if g == NONE:
+            g = gold_values(g_val)
+            if g == {NONE}:
                 continue
             stated += 1
-            if _label(p_row.get(d)) == g:
+            if _label(p_row.get(d)) in g:
                 recovered += 1
     return recovered / stated if stated else float("nan")
+
+
+def per_value_recall(gold: Labeling, pred: Labeling) -> dict[str, dict[str, dict[str, object]]]:
+    """Recall for each value of each dimension: of the gold papers that have the value, how many the pipeline assigned it.
+
+    A gold paper with two values counts once under each. The pipeline assigns
+    one value per dimension, so a paper is recovered under value v when its
+    prediction is v. Returns {dim: {value: {"gold": n, "recovered": k,
+    "recall": k / n}}}; "none" is not a value. Values that no gold paper has
+    are absent (their recall is undefined).
+    """
+    out: dict[str, dict[str, dict[str, object]]] = {}
+    for pid, g_row in gold.items():
+        p_row = pred.get(pid, {})
+        for d, g_val in g_row.items():
+            for v in gold_values(g_val) - {NONE}:
+                cell = out.setdefault(d, {}).setdefault(v, {"gold": 0, "recovered": 0})
+                cell["gold"] += 1
+                if _label(p_row.get(d)) == v:
+                    cell["recovered"] += 1
+    for d in out:
+        out[d] = {v: {**c, "recall": c["recovered"] / c["gold"]} for v, c in sorted(out[d].items())}
+    return out
 
 
 def hit_at_k(predicted: Sequence[str], filled: Iterable[str], k: int) -> float:

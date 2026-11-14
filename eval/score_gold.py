@@ -11,6 +11,8 @@ Two subcommands:
       python -m eval.score_gold accuracy GOLD.csv --topic T --extractions X.jsonl
 
   --extractions lines look like {"id": "<OpenAlex W id>", "facets": {"<dim>": "<value>"}}.
+  A gold cell may hold two values joined by "|"; the extractor is correct if its value is either.
+  The result also lists recall per dimension value ("perValueRecall").
   The accuracy result goes to eval/results/extraction_accuracy.json (or --out),
   and the pipeline reads its "overall" field as r.
 """
@@ -25,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from eval.gold.schema import Annotation, header_values, load_annotations, load_header, quote_violations
-from eval.metrics import NONE, cohen_kappa, extraction_accuracy, per_dimension_f1
+from eval.metrics import NONE, cohen_kappa, extraction_accuracy, per_dimension_f1, per_value_recall
 
 ROOT = Path(__file__).resolve().parent
 RESULTS = ROOT / "results"
@@ -120,6 +122,10 @@ def cmd_accuracy(args: argparse.Namespace) -> dict[str, Any]:
         "perDimension": per_dim,
         "f1Micro": round(f1["micro"], 4),
         "f1Macro": round(f1["macro"], 4),
+        "perValueRecall": {
+            d: {v: {**c, "recall": round(c["recall"], 4)} for v, c in vals.items()}
+            for d, vals in per_value_recall(gold, pred_full).items()
+        },
         "n": len(gold),
         "missingPapers": len(gold) - len(pred),
         "quoteViolations": violations,

@@ -6,7 +6,7 @@ This guide is for the people who label papers for the gold set (PLAN.md §4, ite
 
 - An annotation file (`<topic>_annotate.csv` or `.jsonl`) with 100 papers drawn at random from one built map.
 - A definitions file (`<topic>_dimensions.json`) listing each dimension, its values and labels.
-- Columns: `id`, `year`, `title`, `abstract`, then for each dimension a value column (`<dim>`) and a quote column (`<dim>__quote`), then `limitation`.
+- Columns: `id`, `year`, `title`, `abstract`, then for each dimension a value column (`<dim>`, one value id, `none`, or two ids joined by `|`) and a quote column (`<dim>__quote`), then `limitation`.
 
 Do not look at any extraction output, the map, or the pipeline's results while you annotate. The export does not include them, and you must not go looking for them.
 
@@ -33,15 +33,21 @@ A value is stated when the title or abstract says it, directly or through an una
 
 When in doubt, write `none`. A missed value is a recall error the study reports. A value you add without support is a precision error, and it also inflates the gold set.
 
+## Not stated is its own label
+
+`none` means "the title and abstract do not state a value for this dimension". It is a label you must write on purpose, not a blank: an empty value cell is rejected when the file is loaded. Never pick a value just to fill the cell; `none` is the right answer whenever the text does not state one (see the rules above).
+
 ## Papers with more than one value
 
-A paper may name several values for one dimension, for example two methods or three tasks. Record only the **primary** value, the one the paper's central claim is about. Apply these rules in order:
+A paper may name several values for one dimension, for example two methods or three tasks. Record **one** value in the usual case: the primary value, the one the paper's central claim is about. Apply these rules in order:
 
 1. The value the title is about.
 2. The value that the abstract's main result or main contribution is about.
 3. The value that appears first in the abstract.
 
-Do not record secondary values anywhere. The file has one value per dimension per paper, because the map places each paper in one cell per dimension.
+Record **two** values only when the paper clearly states both as its own work and neither is primary (for example a method that is explicitly both retrieval-based and fine-tuned, or a benchmark that explicitly covers two tasks equally). Write both ids in the value cell joined by `|`, for example `rag|ft`; the order does not matter. Put one quote per value in the quote cell, joined by ` || ` (space, two bars, space). Each quote must still be an exact substring of the abstract. Never record more than two values and never combine `none` with a value. If the paper has three or more values, or you are unsure that both are central, record the primary value only.
+
+The extractor assigns one value per dimension, and it is counted correct when it matches either of your two values.
 
 ## Limitations
 
@@ -77,7 +83,7 @@ Each topic is annotated by two annotators, A and B, working independently.
 2. **Agreement.** Run `python -m eval.score_gold agreement A.csv B.csv`. This gives Cohen's kappa for each dimension (labels include `none`).
 3. **Adjudication.** Rows where A and B differ are sent to an adjudicator. The adjudicator is a third person who did not annotate the paper. The adjudicator applies this guide to the paper; a majority vote is not used.
    - A value against `none`: check whether the value is stated. If it is, take the value and its quote from whoever found it. If not, `none`.
-   - Two different values: apply the primary-value rules.
+   - Two different values: apply the primary-value rules, or record both with `|` if the paper clearly states both.
    - Limitation differs: take the sentence that best matches the definition above; empty is allowed.
 4. **Gold file.** The adjudicator writes the agreed labels to `<topic>_adjudicated.csv` (same columns). This is the only file used for the accuracy score. Keep A's and B's files as they are.
 5. **Dropped papers.** A paper that cannot be adjudicated (abstract unreadable, not in English, duplicate) is dropped and its id is written in the adjudication notes. Do not replace it with another paper. The final gold size is the number adjudicated, and the report states it.

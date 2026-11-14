@@ -4,6 +4,12 @@ One row per paper. Columns: id, year, title, abstract, then for every dimension
 a value column (value id or "none") and a `<dim>__quote` column, then
 `limitation`. CSV and JSONL share the layout. Dimension ids are recovered from
 the column names, so a file is readable without its header JSON.
+
+A value cell holds a value id, `none` (the paper does not state a value: this
+is a label of its own, never a blank), or two value ids joined by `|` when the
+paper clearly states both (`a|b`). Loading sorts the two ids, so `b|a` and
+`a|b` are the same label. A quote cell for two values holds one quote per
+value joined by ` || `.
 """
 
 from __future__ import annotations
@@ -14,11 +20,13 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from eval.metrics import NONE
+from eval.metrics import MULTI_SEP, NONE
 
 BASE_COLUMNS = ("id", "year", "title", "abstract")
 LIMITATION = "limitation"
 QUOTE_SUFFIX = "__quote"
+QUOTE_SEP = " || "
+MAX_VALUES = 2
 
 
 def quote_column(dim: str) -> str:
@@ -93,9 +101,18 @@ def load_annotations(path: Path, valid: Mapping[str, set[str]] | None = None) ->
             value = row.get(d, "").strip()
             if not value:
                 raise ValueError(f"{path}: {pid} has no label for {d} (write a value id or '{NONE}')")
-            if valid is not None and value != NONE and value not in valid.get(d, set()):
-                raise ValueError(f"{path}: {pid} uses unknown value '{value}' for {d}")
-            ann.labels[d] = value
+            parts = [x.strip() for x in value.split(MULTI_SEP)]
+            if any(not x for x in parts) or len(set(parts)) != len(parts):
+                raise ValueError(f"{path}: {pid} has a malformed label '{value}' for {d}")
+            if len(parts) > 1 and NONE in parts:
+                raise ValueError(f"{path}: {pid} combines '{NONE}' with a value for {d}")
+            if len(parts) > MAX_VALUES:
+                raise ValueError(f"{path}: {pid} has more than {MAX_VALUES} values for {d}")
+            if valid is not None:
+                for x in parts:
+                    if x != NONE and x not in valid.get(d, set()):
+                        raise ValueError(f"{path}: {pid} uses unknown value '{x}' for {d}")
+            ann.labels[d] = MULTI_SEP.join(sorted(parts))
             ann.quotes[d] = row.get(quote_column(d), "").strip()
         ann.limitation = row.get(LIMITATION, "").strip()
         out[pid] = ann
@@ -105,7 +122,7 @@ def load_annotations(path: Path, valid: Mapping[str, set[str]] | None = None) ->
 def quote_violations(ann: Annotation) -> list[str]:
     """Quote and limitation fields that are not exact substrings of the title or abstract (CLAUDE.md rule)."""
     source = f"{ann.title}\n{ann.abstract}"
-    bad = [d for d, q in ann.quotes.items() if q and q not in source]
+    bad = [d for d, q in ann.quotes.items() if any(part and part not in source for part in q.split(QUOTE_SEP))]
     if ann.limitation and ann.limitation not in source:
         bad.append(LIMITATION)
     return bad

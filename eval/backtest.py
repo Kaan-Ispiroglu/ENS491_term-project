@@ -33,14 +33,14 @@ from backend.config import get_settings
 from backend.jobs import runner
 from backend.llm.router import LLMRouter, get_router, set_router
 from backend.pipeline import extract as extract_mod
-from backend.pipeline import tribunal
+from backend.pipeline import recheck, tribunal
 from backend.pipeline.base import StageContext, dim_value_label
 from backend.pipeline.confidence import gap_probability
 from backend.pipeline.harvest import year_bands
 from backend.sources.openalex import get_openalex
 from backend.store.mongo import get_db
 from eval import metrics
-from eval.baselines import BASELINES, run_baseline
+from eval.baselines import BASELINES, run_baseline, strong
 from eval.baselines import ablations as abl
 from eval.baselines.common import BaselineEnv, Cell, cell_key, covered_keys
 
@@ -244,11 +244,11 @@ class GroundTruth:
             later = await self._later_papers(queries)
             ranked = tribunal.rank_candidates(later, labels, self.ep.topic, set())
             extractions = await tribunal.extract_cached(self.ctx, self.extractions, ranked)
-            closing = [
-                p
-                for p, e in zip(ranked, extractions)
-                if tribunal.match_cell(p, e.get("facets") or {}, cell, self.ep.dims) == "closes"
-            ]
+            # Same matching as the prior-work check, second look included, so a later paper that
+            # states both ideas is not missed because the extraction assigned only one value.
+            extractions = [dict(e) for e in extractions]
+            kinds = await recheck.read_and_match(self.llm, self.ep.dims, cell, ranked, extractions, self.ep.topic)
+            closing = [p for p, k in zip(ranked, kinds) if k == "closes"]
         dates = sorted(self._date(p) for p in closing)
         self.status[key] = {
             "cell": cell,
@@ -375,9 +375,15 @@ async def run_episode(
     k: int = 5,
     gt_top: int = 10,
     leakage: LLMRouter | None = None,
+    plain_llm: LLMRouter | None = None,
     log=print,
 ) -> dict[str, Any]:
-    """Run the pipeline, ablations and baselines on one episode and write eval/results/<episode>/."""
+    """Run the pipeline, ablations and baselines on one episode and write eval/results/<episode>/.
+
+    `plain_llm` is the router for the plain-LLM baseline (the CLI passes the strong-model router, see
+    baselines/strong.py). Under `leakage` it is ignored: the plain baseline then uses the leakage model.
+    None means the same router as the pipeline (tests only).
+    """
     horizon = ep.horizon_months or horizon_months
     end = add_months(ep.cutoff, horizon)
     out_dir = out_root / ep.name / ("leakage" if leakage is not None else "")
@@ -425,9 +431,15 @@ async def run_episode(
             topic=ep.topic, goal=ep.goal, dims=ep.dims, window=(ep.window[0], ep.window_end), until=until,
             llm=experiment_llm, openalex=get_openalex(), map_papers=map_papers,
         )
+        baseline_models: dict[str, Any] = {}
         for name in baselines:
             log(f"[{ep.name}] baseline {name}")
+            if name == "plain" and plain_llm is not None and leakage is None:
+                env.llm = plain_llm
             cells = await run_baseline(name, env, limit=10)
+            if name in ("legacy", "plain"):
+                baseline_models[name] = strong.describe(env.llm)
+            env.llm = experiment_llm
             methods[f"baseline:{name}"] = predictions_from_cells(cells, ep.dims, closed, covered)
 
     # Ground truth always uses the standard model: it reads papers after T, so it cannot leak.
@@ -451,6 +463,7 @@ async def run_episode(
         "horizonMonths": horizon,
         "censored": end > date.today(),
         "leakageModel": getattr(leakage, "model_id", None),
+        "baselineModels": baseline_models,
         "mapPapers": len(map_papers),
         "methods": {},
     }
@@ -556,8 +569,11 @@ def plan(ep: Episode, horizon_months: int, baselines: list[str], ablations: list
     harvest_oa = s.max_subqueries * bands * 2 + 20 + math.ceil(20 * 15 / 50)
     harvest_llm = 1
     map_llm = math.ceil(found / 20) + math.ceil(relevant / 10)
-    detect_llm = 1 + math.ceil(relevant * 0.5 / 100)
-    check_oa, check_llm = top * (5 * 2 + 6), top * 4
+    # Detection also reads again the papers that state one value of a candidate combination
+    # (about 225 questions, 8 per call, on a 277-paper map). The prior-work check screens its
+    # candidates (2 calls per gap) and asks half-matching ones about the other value (about 2).
+    detect_llm = 1 + math.ceil(relevant * 0.5 / 100) + math.ceil(relevant * 0.8 / 8)
+    check_oa, check_llm = top * (5 * 2 + 6), top * 8
     build = {"openalex": harvest_oa + check_oa, "llm": harvest_llm + map_llm + detect_llm + check_llm}
     parts = {"pipeline build": dict(build)}
     for name in ablations:
@@ -570,13 +586,27 @@ def plan(ep: Episode, horizon_months: int, baselines: list[str], ablations: list
     for name in baselines:
         parts[f"baseline {name}"] = {"openalex": {"legacy": 1}.get(name, 0), "llm": {"legacy": 2, "plain": 1}.get(name, 0)}
     cells = (1 + len(baselines) + len([a for a in ablations if a != "no-prior-work"])) * gt_top
-    parts["ground truth"] = {"openalex": cells * 10, "llm": cells * 3}
+    parts["ground truth"] = {"openalex": cells * 10, "llm": cells * 5}
     total = {k: sum(p[k] for p in parts.values()) for k in ("openalex", "llm")}
     return {
         "episode": ep.name, "cutoff": ep.cutoff.isoformat(),
         "horizonEnd": add_months(ep.cutoff, ep.horizon_months or horizon_months).isoformat(),
         "parts": parts, "total": total,
     }
+
+
+# Measured on one real 600-paper build: about $0.18 of LLM spend (Claude Haiku 5.5 via OpenRouter) for
+# 150-200 calls (taken as 175) and about $0.17 of OpenAlex spend for ~100 searches.
+LLM_USD_PER_CALL = round(0.18 / 175, 5)
+OPENALEX_USD_PER_REQUEST = 0.0017
+OPENALEX_DAILY_BUDGET_USD = 1.0
+
+
+def estimate_cost(total: dict[str, int]) -> dict[str, float]:
+    """Dollar estimate for planned request counts, from the measured per-request rates above."""
+    llm = total["llm"] * LLM_USD_PER_CALL
+    oa = total["openalex"] * OPENALEX_USD_PER_REQUEST
+    return {"llm": llm, "openalex": oa, "total": llm + oa, "openalexDays": oa / OPENALEX_DAILY_BUDGET_USD}
 
 
 # ── CLI ──────────────────────────────────────────────────────────────────────
@@ -623,6 +653,15 @@ def main(argv: list[str] | None = None) -> int:
         for name, c in p["parts"].items():
             print(f"  {name:28s} OpenAlex requests <= {c['openalex']:5d}   LLM calls <= {c['llm']:5d}")
         print(f"  {'total':28s} OpenAlex requests <= {p['total']['openalex']:5d}   LLM calls <= {p['total']['llm']:5d}")
+        c = estimate_cost(p["total"])
+        print(
+            f"  estimated cost (upper bound): LLM ${c['llm']:.2f} + OpenAlex ${c['openalex']:.2f} = ${c['total']:.2f}; "
+            f"OpenAlex alone is {c['openalexDays']:.1f} day(s) of the ${OPENALEX_DAILY_BUDGET_USD:.0f}/day free budget"
+        )
+        print(
+            f"    (rates measured on one real 600-paper build: ${LLM_USD_PER_CALL}/LLM call, ${OPENALEX_USD_PER_REQUEST}/OpenAlex request; "
+            "cached answers cost nothing; the plain baseline's strong model costs more per call than the rate shown)"
+        )
         return 0
 
     leakage = None
@@ -632,12 +671,25 @@ def main(argv: list[str] | None = None) -> int:
         if not args.force:
             lk.check_cutoff(ep.cutoff, lk.trained_until())
         leakage = lk.leakage_router_from_env()
-    results = asyncio.run(
-        run_episode(
-            ep, out_root=Path(args.out), horizon_months=args.horizon_months, baselines=baselines,
-            ablations=ablations, gt_top=args.gt_top, leakage=leakage,
+    plain_llm = None
+    if "plain" in baselines and leakage is None:
+        # Fail before the (paid) build if the strong model is not usable.
+        try:
+            plain_llm = strong.strong_router_from_env(verify=True)
+        except strong.BaselineModelUnavailable as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 2
+        print(f"plain baseline model: {plain_llm.model_id}")
+    try:
+        results = asyncio.run(
+            run_episode(
+                ep, out_root=Path(args.out), horizon_months=args.horizon_months, baselines=baselines,
+                ablations=ablations, gt_top=args.gt_top, leakage=leakage, plain_llm=plain_llm,
+            )
         )
-    )
+    except strong.BaselineModelUnavailable as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
     for name, body in results["methods"].items():
         m = body["metrics"]
         print(f"{name:28s} Hit@5 {m['hit_at_k']:.2f}  P@5 {m['precision_at_k']:.2f}  Brier {m['brier'] if m['brier'] is None else round(m['brier'], 3)}")

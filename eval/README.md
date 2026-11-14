@@ -52,6 +52,7 @@ Notes:
 - The default output is one file, so it holds one topic. For three topics, add `--out eval/results/extraction_accuracy_<topic>.json` to each run, then decide which value goes to the pipeline (per-topic r, or a pooled r computed from the three runs).
 - `overall` in the result is r for P(open). A gold paper the pipeline never extracted counts as a miss and is reported as `missingPapers`.
 - Quotes and limitations that are not exact substrings of the title or abstract are listed in `quoteViolations`. Fix them before reporting.
+- Gold labels: `none` means "the text states no value" and is a label of its own (a blank cell is an error). A paper that clearly states two values for one dimension is labelled `a|b`; the extractor then counts as correct if it matches either. The result also has `perValueRecall` (per dimension value: gold papers with it, how many the extractor assigned it, recall), which is the number the method review asks for rather than overall accuracy.
 - Use `--header` to point at a different definitions file. Without it, the only `*_dimensions.json` in the same folder is used, and value ids are checked against it.
 
 ### 2. Forecasting backtest (Hit@5, Precision@5, time-to-fill)
@@ -64,6 +65,8 @@ An episode is a topic, dimensions, a year window and a cutoff T (`episodes/<name
     --horizon-months 24 --baselines legacy,plain,linkpred --ablations all
 .venv/bin/python -m eval.backtest summarize                                              # pools results/*/results.json
 ```
+
+`--dry-run` also prints a dollar upper bound from the rates measured on a real 600-paper build (about $0.00103 per LLM call, $0.0017 per OpenAlex request; the plain baseline's strong model costs more per call, but it is one call).
 
 Ground truth: for each predicted empty cell the runner writes search queries (the prior-work check's `write_queries`), searches OpenAlex for papers dated after T up to T + horizon (default 24 months), extracts facets with the same extractor, and calls the gap filled if any paper's facets cover both cell values (`match_cell == "closes"`). The fill date is the earliest such paper's publication date. Ground truth is cached in `results/<episode>/ground_truth.json`, so re-running or adding a baseline only pays for new cells. A horizon that ends in the future is flagged `censored`.
 
@@ -82,6 +85,8 @@ All return a ranked list of cells and are scored by the same ground truth (`base
 | `legacy` | The old pipeline: top-5 abstracts for the topic (search frozen at T) -> one model call listing gaps as free text -> one call mapping each gap to a cell of the episode's dimensions. |
 | `plain` | A model with no retrieval names the 10 most promising unstudied combinations given topic and dimensions. |
 | `linkpred` | Science4Cast-style link prediction on the facet co-occurrence graph of the frozen map: Adamic-Adar over common neighbours plus length-3 path weight (two dimensions give a bipartite graph, where common neighbours alone are always zero), ties by degree product. No model calls. |
+
+The `plain` baseline runs on its own router (`baselines/strong.py`), not the pipeline's: one strong model through OpenRouter, no fallback to free models or Haiku. Settings: `OPENROUTER_API_KEY` (required) and `BASELINE_PLAIN_MODEL` (OpenRouter model id; default `anthropic/claude-fable-5.2`, an **unverified** guess at OpenRouter's spelling of the strongest Claude model; check it against `https://openrouter.ai/api/v1/models` and set the exact id before the live run). Before any paid work the CLI reads OpenRouter's model list and stops with exit code 2 if the id is missing; a model that stops answering mid-run is an error too, never a fallback. Cached answers are tagged `@strong:<model>` so another model's cache is never reused. `results.json` has `baselineModels` (`plain`/`legacy`: router, model, models that answered). Under `--model-cutoff` the plain baseline uses the leakage model instead.
 
 Model tasks are `baseline.legacy_gaps`, `baseline.map_gaps`, `baseline.plain` (a test overrides them on the FakeProvider).
 

@@ -1,0 +1,108 @@
+{
+  "topic": "llm-hallucination-detection",
+  "project": "hallucination-detection-7mc3",
+  "exportedOn": "2026-11-14",
+  "seed": 491,
+  "n": 100,
+  "noneLabel": "none",
+  "multiValueSeparator": "|",
+  "annotationFile": "llm-hallucination-detection_annotate.csv",
+  "dimensions": [
+    {
+      "id": "detection-approach",
+      "name": "Detection Approach",
+      "values": [
+        {
+          "id": "confidence-based-scoring",
+          "label": "Confidence-based scoring"
+        },
+        {
+          "id": "external-knowledge-verif",
+          "label": "External knowledge verification"
+        },
+        {
+          "id": "self-consistency-checkin",
+          "label": "Self-consistency checking"
+        },
+        {
+          "id": "prompt-based-probing",
+          "label": "Prompt-based probing"
+        },
+        {
+          "id": "fine-tuned-classifier",
+          "label": "Fine-tuned classifier"
+        }
+      ]
+    },
+    {
+      "id": "hallucination-category",
+      "name": "Hallucination Category",
+      "values": [
+        {
+          "id": "factual-errors",
+          "label": "Factual errors"
+        },
+        {
+          "id": "logical-inconsistencies",
+          "label": "Logical inconsistencies"
+        },
+        {
+          "id": "numerical-inaccuracies",
+          "label": "Numerical inaccuracies"
+        },
+        {
+          "id": "temporal-misstatements",
+          "label": "Temporal misstatements"
+        },
+        {
+          "id": "commonsense-violations",
+          "label": "Commonsense violations"
+        }
+      ]
+    },
+    {
+      "id": "evaluation-dataset-type",
+      "name": "Evaluation Dataset Type",
+      "values": [
+        {
+          "id": "standard-benchmarks",
+          "label": "Standard benchmarks"
+        },
+        {
+          "id": "synthetic-probes",
+          "label": "Synthetic probes"
+        },
+        {
+          "id": "real-world-user-queries",
+          "label": "Real-world user queries"
+        },
+        {
+          "id": "domain-specific-corpora",
+          "label": "Domain-specific corpora"
+        }
+      ]
+    },
+    {
+      "id": "model-scale",
+      "name": "Model Scale",
+      "values": [
+        {
+          "id": "small-1b",
+          "label": "Small (<1B)"
+        },
+        {
+          "id": "medium-1-10b",
+          "label": "Medium (1-10B)"
+        },
+        {
+          "id": "large-10-100b",
+          "label": "Large (10-100B)"
+        },
+        {
+          "id": "very-large-100b",
+          "label": "Very large (>100B)"
+        }
+      ]
+    }
+  ]
+}

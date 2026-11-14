@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from eval.gold.schema import write_annotations
-from eval.metrics import NONE
+from eval.metrics import MULTI_SEP, NONE
 
 DEFAULT_SEED = 491
 
@@ -137,7 +137,8 @@ def main(argv: list[str] | None = None) -> int:
         "exportedOn": date.today().isoformat(),
         "seed": args.seed,
         "n": len(sample),
-        "noneLabel": NONE,
+        "noneLabel": NONE,  # "none" = the text states no value (a label of its own)
+        "multiValueSeparator": MULTI_SEP,  # "a|b": two values when a paper clearly states both
         "annotationFile": args.out.name,
         "dimensions": dims,
     }
