@@ -38,6 +38,8 @@ Live check on the battery map (stored papers, real models, about 60 calls): 22 r
 
 ### Next tasks, in order
 
+**`docs/IMPLEMENTATION_SPEC.md` specifies the remaining work as nine packages (P1–P9) with the design decisions already made, file-level changes, tests and order.** Start there; the list below is the short version.
+
 1. Rebuild the battery map with the new pipeline and compare with the review's numbers (about $0.40). Expect few or no reported gaps until coverage improves: that is the honest result at 27% coverage.
 2. Semantic Scholar key, then place abstract-less papers from their titles (finding 1; not done).
 3. First live backtest episode, then the planted-paper test for the prior-work check's detection rate (finding 3) and per-gap likelihood inputs (finding 4, steps 1–3).
