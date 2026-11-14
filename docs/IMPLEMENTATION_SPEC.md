@@ -197,7 +197,7 @@ Three leaks or stale-result risks in `eval/backtest.py` and what it calls. None 
 2. After the check found nothing ("open"), with detection rate `s` from P6:
    `P = P0 / (P0 + (1 − P0)·(1 − s))`
 3. After a "partly open" verdict. Treat the near-miss as evidence with a likelihood ratio `λ = P(partly open | studied) / P(partly open | unstudied)`, estimated from the backtest (gaps that later got filled versus not, among checked gaps):
-   `P = P0·(1 − q) / (P0·(1 − q) + (1 − P0)·λ·(1 − q))` simplifies to `P0 / (P0 + (1 − P0)·λ)`; clamp `λ ≥ 1`. Until λ is measured from at least 20 partly-open gaps, keep the band "Uncertain" for these and show no number.
+   `P = P0 / (P0 + (1 − P0)·λ)`, with `λ` clamped to at least 1. Until λ is measured from at least 20 partly-open gaps, keep the band "Uncertain" for these and show no number.
 4. After "already studied" with `k` confirmed closing papers (P2), with `f` the per-paper chance that a confirmed closer is wrong (measured by reading a sample of closers by hand; see below):
    `P = P0·f^k / (P0·f^k + (1 − P0))`, floor 0.01. This replaces the fixed 0.03.
 
