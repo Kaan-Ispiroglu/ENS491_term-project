@@ -1,0 +1,228 @@
+{
+  "episode": "battery-state-of-health",
+  "variant": "standard",
+  "topic": "battery state of health estimation",
+  "cutoff": "2023-01-01",
+  "horizonEnd": "2025-01-01",
+  "horizonMonths": 24,
+  "censored": false,
+  "leakageModel": null,
+  "baselineModels": {},
+  "mapPapers": 145,
+  "methods": {
+    "pipeline": {
+      "metrics": {
+        "k": 5,
+        "n_predictions": 0,
+        "hit_at_k": 0.0,
+        "precision_at_k": 0.0,
+        "hit_at_k_novel": 0.0,
+        "precision_at_k_novel": 0.0,
+        "n_filled_top_k": 0,
+        "ttf_days": [],
+        "median_ttf_days": null,
+        "n_calibrated": 0,
+        "calibration": [],
+        "brier": null,
+        "ece": null,
+        "reliability": null
+      },
+      "predictions": []
+    },
+    "ablation:no-prior-work": {
+      "metrics": {
+        "k": 5,
+        "n_predictions": 0,
+        "hit_at_k": 0.0,
+        "precision_at_k": 0.0,
+        "hit_at_k_novel": 0.0,
+        "precision_at_k_novel": 0.0,
+        "n_filled_top_k": 0,
+        "ttf_days": [],
+        "median_ttf_days": null,
+        "n_calibrated": 0,
+        "calibration": [],
+        "brier": null,
+        "ece": null,
+        "reliability": null
+      },
+      "predictions": []
+    },
+    "baseline:linkpred": {
+      "metrics": {
+        "k": 5,
+        "n_predictions": 10,
+        "hit_at_k": 1.0,
+        "precision_at_k": 1.0,
+        "hit_at_k_novel": 1.0,
+        "precision_at_k_novel": 1.0,
+        "n_filled_top_k": 5,
+        "ttf_days": [
+          95.0,
+          166.0,
+          547.0,
+          183.0,
+          136.0
+        ],
+        "median_ttf_days": 166.0,
+        "n_calibrated": 0,
+        "calibration": [],
+        "brier": null,
+        "ece": null,
+        "reliability": null
+      },
+      "predictions": [
+        {
+          "rank": 1,
+          "key": "method=gaussian-process|chemistry=lfp",
+          "cell": {
+            "method": "gaussian-process",
+            "chemistry": "lfp"
+          },
+          "labels": "Gaussian process × Lithium iron phosphate",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2023-04-06"
+        },
+        {
+          "rank": 2,
+          "key": "method=neural-network|chemistry=nmc",
+          "cell": {
+            "method": "neural-network",
+            "chemistry": "nmc"
+          },
+          "labels": "Neural network × Nickel manganese cobalt",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2023-06-16"
+        },
+        {
+          "rank": 3,
+          "key": "chemistry=nca|signal=impedance",
+          "cell": {
+            "chemistry": "nca",
+            "signal": "impedance"
+          },
+          "labels": "Nickel cobalt aluminium × Impedance spectroscopy",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2024-07-01"
+        },
+        {
+          "rank": 4,
+          "key": "method=electrochemical|signal=voltage-curve",
+          "cell": {
+            "method": "electrochemical",
+            "signal": "voltage-curve"
+          },
+          "labels": "Electrochemical model × Charging voltage curve",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2023-07-03"
+        },
+        {
+          "rank": 5,
+          "key": "method=equivalent-circuit|chemistry=nmc",
+          "cell": {
+            "method": "equivalent-circuit",
+            "chemistry": "nmc"
+          },
+          "labels": "Equivalent circuit model × Nickel manganese cobalt",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2023-05-17"
+        },
+        {
+          "rank": 6,
+          "key": "method=kalman-filter|chemistry=lfp",
+          "cell": {
+            "method": "kalman-filter",
+            "chemistry": "lfp"
+          },
+          "labels": "Kalman filter × Lithium iron phosphate",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2023-06-19"
+        },
+        {
+          "rank": 7,
+          "key": "chemistry=nmc|signal=temperature",
+          "cell": {
+            "chemistry": "nmc",
+            "signal": "temperature"
+          },
+          "labels": "Nickel manganese cobalt × Temperature",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2024-10-20"
+        },
+        {
+          "rank": 8,
+          "key": "method=electrochemical|signal=incremental-capacity",
+          "cell": {
+            "method": "electrochemical",
+            "signal": "incremental-capacity"
+          },
+          "labels": "Electrochemical model × Incremental capacity",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2023-05-12"
+        },
+        {
+          "rank": 9,
+          "key": "chemistry=nca|signal=temperature",
+          "cell": {
+            "chemistry": "nca",
+            "signal": "temperature"
+          },
+          "labels": "Nickel cobalt aluminium × Temperature",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2024-10-11"
+        },
+        {
+          "rank": 10,
+          "key": "method=support-vector|chemistry=lco",
+          "cell": {
+            "method": "support-vector",
+            "chemistry": "lco"
+          },
+          "labels": "Support vector regression × Lithium cobalt oxide",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": false,
+          "fillDate": null
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,294 @@
+{
+  "cutoff": "2023-01-01",
+  "end": "2025-01-01",
+  "dimsHash": "ac7c5314f41a9c318431445a54d05ef52228579d",
+  "matcher": "second-look-confirm-1",
+  "cells": {
+    "chemistry=nca|signal=impedance": {
+      "cell": {
+        "chemistry": "nca",
+        "signal": "impedance"
+      },
+      "filled": true,
+      "fillDate": "2024-07-01",
+      "fillingPapers": [
+        {
+          "id": "W7205528159",
+          "title": "In-depth study and analysis of lithium-ion battery states using battery degradation data from electrochemical impedance spectroscopy",
+          "date": "2024-07-01"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "NCA battery SOH estimation via impedance spectroscopy",
+        "Impedance spectroscopy for NCA Li-ion state of health",
+        "EIS-based SOH monitoring of NCA cells",
+        "NCA cell health assessment using impedance spectroscopy",
+        "Impedance spectroscopy NCA battery SOH prediction"
+      ]
+    },
+    "method=gaussian-process|chemistry=lfp": {
+      "cell": {
+        "method": "gaussian-process",
+        "chemistry": "lfp"
+      },
+      "filled": true,
+      "fillDate": "2023-04-06",
+      "fillingPapers": [
+        {
+          "id": "W4362676655",
+          "title": "Estimating the state of health of lithium-ion batteries based on a probability density function",
+          "date": "2023-04-06"
+        },
+        {
+          "id": "W4389988922",
+          "title": "A State-of-health Estimation Method for LiFePO4 Batteries based on Gaussian Process Regression using Partial Charging Curve",
+          "date": "2023-09-22"
+        },
+        {
+          "id": "W4403896537",
+          "title": "Gaussian process-based online health monitoring and fault analysis of lithium-ion battery systems from field data",
+          "date": "2024-10-30"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "Gaussian process regression state of health lithium iron phosphate battery",
+        "GPR SOH estimation LiFePO4 cells",
+        "probabilistic capacity fade prediction LFP battery Gaussian process",
+        "Gaussian process degradation model lithium iron phosphate remaining useful life",
+        "kriging state of health estimation LiFePO4 battery"
+      ]
+    },
+    "method=electrochemical|signal=voltage-curve": {
+      "cell": {
+        "method": "electrochemical",
+        "signal": "voltage-curve"
+      },
+      "filled": true,
+      "fillDate": "2023-07-03",
+      "fillingPapers": [
+        {
+          "id": "W4412232343",
+          "title": "Machine learning to predict electrochemical impedance spectra (EIS):Can EIS be replaced by constant current techniques?",
+          "date": "2023-07-03"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "electrochemical model SOH estimation charging voltage curve",
+        "SOH prediction electrochemical impedance spectroscopy voltage profile",
+        "battery health estimation voltage curve electrochemical model",
+        "charging voltage curve based SOH estimation electrochemical model"
+      ]
+    },
+    "method=equivalent-circuit|chemistry=nmc": {
+      "cell": {
+        "method": "equivalent-circuit",
+        "chemistry": "nmc"
+      },
+      "filled": true,
+      "fillDate": "2023-05-17",
+      "fillingPapers": [
+        {
+          "id": "W4377107249",
+          "title": "Influence of Lithium-Ion-Battery Equivalent Circuit Model Parameter Dependencies and Architectures on the Predicted Heat Generation in Real-Life Drive Cycles",
+          "date": "2023-05-17"
+        },
+        {
+          "id": "W4401874645",
+          "title": "A high-fidelity lithium-ion battery emulator for electric vehicle application",
+          "date": "2024-08-26"
+        },
+        {
+          "id": "W4403775640",
+          "title": "Electrothermal Dynamics and Electrical Equivalent Circuit Modeling of Li-ion Batteries with NMC, NCA, and LFP Electrode Chemistries",
+          "date": "2024-10-25"
+        },
+        {
+          "id": "W7217008624",
+          "title": "Optimal Approach for Cell Characterization and Equivalent Circuit Model Validation of Lithium-Nickel-Manganese-Cobalt-Oxide (Linimncoo2) Cell for Electric Mobility Applications in Indian Scenario.",
+          "date": "2024-12-19"
+        },
+        {
+          "id": "W7116601337",
+          "title": "Comparison of Li-ion battery equivalent circuit model parameters acquired by electrochemical impedance spectroscopy and hybrid pulse power characterization",
+          "date": "2025-01-01"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "equivalent circuit model state of health estimation lithium-ion battery",
+        "NMC battery SOH estimation equivalent circuit",
+        "nickel manganese cobalt cell capacity fade ECM parameter identification",
+        "Li-ion NMC battery health estimation Thevenin model Kalman filter",
+        "lithium nickel manganese cobalt oxide battery aging equivalent circuit"
+      ]
+    },
+    "method=neural-network|chemistry=nmc": {
+      "cell": {
+        "method": "neural-network",
+        "chemistry": "nmc"
+      },
+      "filled": true,
+      "fillDate": "2023-06-16",
+      "fillingPapers": [
+        {
+          "id": "W4380885400",
+          "title": "Generalized State of Health Estimation Approach based on Neural Networks for Various Lithium-Ion Battery Chemistries",
+          "date": "2023-06-16"
+        },
+        {
+          "id": "W4393260046",
+          "title": "Measurement of State of Charge of Lithium-Nickel Manganese Cobalt Battery using Artificial Neural Network and NARX Algorithm",
+          "date": "2024-03-28"
+        },
+        {
+          "id": "W4403941289",
+          "title": "Multi-Step Ageing Prediction of NMC Lithium-Ion Batteries Based on Temperature Characteristics",
+          "date": "2024-10-31"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "SOH estimation NMC battery deep learning",
+        "state of health prediction LiNiMnCoO2 neural network",
+        "machine learning capacity estimation nickel manganese cobalt",
+        "LSTM recurrent neural network battery aging NMC",
+        "data-driven SOH monitoring ternary lithium-ion batteries"
+      ]
+    },
+    "chemistry=nmc|signal=temperature": {
+      "cell": {
+        "chemistry": "nmc",
+        "signal": "temperature"
+      },
+      "filled": true,
+      "fillDate": "2024-10-20",
+      "fillingPapers": [
+        {
+          "id": "W4407317458",
+          "title": "Towards practical impedance-based temperature estimation of Li-ion batteries: impedance measurements and feature extraction",
+          "date": "2024-10-20"
+        },
+        {
+          "id": "W4403941289",
+          "title": "Multi-Step Ageing Prediction of NMC Lithium-Ion Batteries Based on Temperature Characteristics",
+          "date": "2024-10-31"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "battery state of health AND nickel manganese cobalt AND temperature",
+        "SOH estimation AND NMC AND thermal effects",
+        "capacity fade AND NiMnCo AND temperature dependence",
+        "electrochemical impedance spectroscopy AND NMC cathode AND temperature AND state of health",
+        "lithium-ion battery AND NMC AND temperature AND SOH prediction"
+      ]
+    },
+    "chemistry=nca|signal=temperature": {
+      "cell": {
+        "chemistry": "nca",
+        "signal": "temperature"
+      },
+      "filled": true,
+      "fillDate": "2024-10-11",
+      "fillingPapers": [
+        {
+          "id": "W4403338805",
+          "title": "In Operando Health Monitoring for Lithium-Ion Batteries in Electric Propulsion Using Deep Learning",
+          "date": "2024-10-11"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "NCA battery SOH estimation temperature",
+        "lithium nickel cobalt aluminum oxide degradation prediction thermal effects",
+        "NCA capacity fade operating temperature",
+        "battery state of health monitoring NCA thermal management",
+        "NCA RUL prediction temperature impact"
+      ]
+    },
+    "method=support-vector|chemistry=lco": {
+      "cell": {
+        "method": "support-vector",
+        "chemistry": "lco"
+      },
+      "filled": false,
+      "fillDate": null,
+      "fillingPapers": [],
+      "laterPapersChecked": 20,
+      "queries": [
+        "SOH estimation LiCoO2 support vector regression",
+        "Lithium cobalt oxide battery degradation prediction SVR",
+        "Support vector machine regression battery aging LiCoO2",
+        "Capacity estimation LCO cathode machine learning regression",
+        "State of health monitoring Li-ion cobalt oxide SVR"
+      ]
+    },
+    "method=kalman-filter|chemistry=lfp": {
+      "cell": {
+        "method": "kalman-filter",
+        "chemistry": "lfp"
+      },
+      "filled": true,
+      "fillDate": "2023-06-19",
+      "fillingPapers": [
+        {
+          "id": "W4386323732",
+          "title": "Unscented Kalman Filter based Coestimation of SoC and SoHR in Lithium Battery with Hysteresis",
+          "date": "2023-06-19"
+        },
+        {
+          "id": "W4381662903",
+          "title": "High-Precision and Robust SOC Estimation of LiFePO4 Blade Batteries Based on the BPNN-EKF Algorithm",
+          "date": "2023-06-20"
+        },
+        {
+          "id": "W4388264467",
+          "title": "Negative Results in Estimating State of Charge for Lithium Iron Phosphate Batteries with Extended Kalman Filter",
+          "date": "2023-10-25"
+        },
+        {
+          "id": "W4388269862",
+          "title": "Negative Results in Estimating State of Charge for Lithium Iron Phosphate Batteries with Extended Kalman Filter",
+          "date": "2023-10-26"
+        },
+        {
+          "id": "W4402552933",
+          "title": "Joint Estimation of SOC and SOH for Li-ion Batteries Based on the Dual Kalman Filter Method",
+          "date": "2024-01-01"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "Lithium iron phosphate battery state of health estimation using extended Kalman filter",
+        "LFP battery SOH estimation adaptive Kalman filter algorithms",
+        "state of health monitoring for LiFePO4 cells via Kalman filtering techniques",
+        "Kalman filter based capacity estimation for lithium iron phosphate batteries"
+      ]
+    },
+    "method=electrochemical|signal=incremental-capacity": {
+      "cell": {
+        "method": "electrochemical",
+        "signal": "incremental-capacity"
+      },
+      "filled": true,
+      "fillDate": "2023-05-12",
+      "fillingPapers": [
+        {
+          "id": "W4383502459",
+          "title": "Analysis of the Aging Mechanism of Lithium-ion Batteries Based on the Incremental Capacity Curve Peak Decomposition Method",
+          "date": "2023-05-12"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "\"battery state of health\" AND \"electrochemical model\" AND \"incremental capacity\"",
+        "\"SOH estimation\" AND \"physics‑based model\" AND \"incremental capacity analysis\"",
+        "\"Li‑ion battery\" AND \"incremental capacity method\" AND \"electrochemical modeling\"",
+        "\"state of health\" AND \"electrochemical simulation\" AND \"incremental capacity technique\""
+      ]
+    }
+  }
+}
