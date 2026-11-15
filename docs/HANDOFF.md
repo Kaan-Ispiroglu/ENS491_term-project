@@ -1,10 +1,27 @@
 # Handoff: ResearchLens
 
-Written 2026-10-25, end of the first build session; §0 added 2026-11-14. Read this, then `docs/NEEDS_FROM_YOU.md` (what is waiting on a person) and `docs/TESTING_TODO.md` (checks still to run by hand). `docs/PLAN.md` still holds the scope, schedule and evaluation plan; `docs/API.md` is the API contract.
+Written 2026-10-25, end of the first build session; §0 added 2026-11-14 and updated through the end of 2026-11-15. Read this, then `docs/NEEDS_FROM_YOU.md` (what is waiting on a person) and `docs/TESTING_TODO.md` (checks still to run by hand). `docs/PLAN.md` still holds the scope, schedule and evaluation plan; `docs/API.md` is the API contract.
 
 ## 0. Session of 2026-11-14 (read this first)
 
-Method review, fixes, evaluation start and a branch review. Branch `redesign/gap-cartography`, committed locally, **not pushed**. 261 offline tests, the web build and the demo e2e pass. The older sections below are still accurate except where this section says otherwise.
+Method review, fixes, evaluation start and a branch review. The older sections below are still accurate except where this section says otherwise.
+
+### State at the end of 2026-11-15 (start here)
+
+- **Pushed.** Branch `redesign/gap-cartography` is on GitHub (`Kaan-Ispiroglu/ENS491_term-project`, public), 27 commits ahead of `main`, last commit `23e49f2` plus this handoff update. CI passed on the push. No pull request is open; `main` is untouched. Pushing needs the `Kaan-Ispiroglu` login with the `workflow` scope (the other two accounts on the machine are read-only).
+- **Checks.** 355 offline tests pass. The web build and demo e2e passed after P1–P8; the only later changes are backend (`openalex.py`, `llm/router.py`).
+- **Implemented:** review fix groups A–D and packages P1–P8 of `docs/IMPLEMENTATION_SPEC.md`; cutoff searches with the meaning-based search; the direct question (`recheck.value`) on the paid model only.
+- **Honest result so far:** on the battery topic no map shows a fully open combination. Coarse dimensions: 547 mapped papers, 0 candidates. Finer dimensions (`battery-state-of-health-cjx2`): 362 mapped, 3 candidates after the paid-model re-check, 2 already studied and 1 partly open (Partial charging × Internal resistance). First backtest episode: 0 pipeline predictions. Details in "Live runs" and "Direct question on the paid model" below.
+- **Local only (not in the repo):** `data/store.json` holds the maps `…-dgux` (old), `…-rhsv` (coarse rebuild), `…-cjx2` (finer). Stop the API server before running any script that opens the store.
+
+**Next, in order** (this list replaces "Next tasks, in order" further down where they disagree):
+
+1. Decide whether the method can show open gaps at all: build one map with a larger harvest (`TARGET_PAPERS` about 1,200) and the finer dimensions, so "Estimation method × Input signal" passes the size threshold. About double the build cost and time (roughly $0.5 OpenAlex, 70 minutes).
+2. Backtest with finer dimensions and a larger frozen map; the first episode had nothing to score. Then the full run with baselines (about $3.22; verify `BASELINE_PLAIN_MODEL` on OpenRouter first) and the sensitivity run (about $1.12).
+3. Tighten values named in passing for "setting" and "input" in the second look (the temperature × second-life case below is the example).
+4. People: annotate the gold sample (say which map is topic 1), read 30 closing papers, then `eval.fit_likelihood --write`.
+5. Spec package P9 (keep or drop the detector score) after the backtests; then the validation table in the spec.
+6. Open the pull request when the team should see it. Delete the project `growth-of-mushrooms-afyx` in the UI.
 
 ### What was concluded
 
@@ -85,7 +102,7 @@ Order for the live runs, each needing an OK on cost: (1) rebuild the battery map
 1. **Annotate topic 1.** `eval/gold/llm-hallucination-detection_annotate.csv` (100 papers, 2020–2025) with `…_dimensions.json`. Copy once per annotator, follow `eval/gold/ANNOTATION_GUIDE.md` (record `none` for "not stated"; two values as `a|b`). It was exported from map `hallucination-detection-7mc3`, whose four dimensions differ from the backtest episode's three; say if topic 1 should be the battery map instead.
 2. **OK the first live backtest.** Dry-run upper bounds for `eval/episodes/llm-hallucination-detection.json`: pipeline only ≤ 364 OpenAlex requests and ≤ 322 model calls, about $0.95; with all baselines and ablations ≤ 1,235 and ≤ 867, about $2.99 and two days of the free OpenAlex budget. Not run.
 3. **Check the baseline model id.** `BASELINE_PLAIN_MODEL` defaults to `anthropic/claude-fable-5.2`, which is a guess at OpenRouter's spelling. The live run checks OpenRouter's model list first and stops if the id is missing.
-4. **Push** when happy (nothing was pushed).
+4. ~~Push~~ Done on 2026-11-15 (see the state block above).
 
 ### Next tasks, in order
 
@@ -103,11 +120,11 @@ Order for the live runs, each needing an OK on cost: (1) rebuild the battery map
 - A new LLM task needs a fake handler; `recheck.value` has `backend/tests/fake_handlers/recheck.py`.
 - `backend/tests/conftest.py` turns the detection size thresholds off and lowers the fill bar, because the offline corpora are far smaller than a real map; `test_detect.py` tests the defaults directly.
 - The second look adds roughly 40–60 model calls to a build (about $0.05–0.10 with the Haiku fallback).
-- Answers from free-tier models on the second look are looser than Haiku's about "does" versus "mentions"; if wrong closes appear, pin `recheck.value` to the paid model.
+- Answers from free-tier models on the second look were looser than Haiku's about "does" versus "mentions", so `recheck.value` is now pinned to the paid model (`LLM_PAID_TASKS`).
 
 ## 1. Where things stand
 
-The app works end to end on real literature, in the browser, with live services. Branch `redesign/gap-cartography`, all committed locally, **not pushed** (by request). 201 offline backend tests and the web build pass; the demo end-to-end test (`npm run e2e`) passed before the last small fixes and has not been re-run since.
+The app works end to end on real literature, in the browser, with live services. Branch `redesign/gap-cartography`, pushed on 2026-11-15 (see §0). At the time of writing: 201 offline backend tests and the web build pass; the demo end-to-end test (`npm run e2e`) passed before the last small fixes and has not been re-run since.
 
 | Piece | State |
 | --- | --- |
@@ -161,7 +178,7 @@ Still open (details in `docs/NEEDS_FROM_YOU.md`):
 ## 4. Next tasks, in order
 
 1. **Gap quality on a topic you know** (`docs/TESTING_TODO.md` §2 and §8b): build one map through `/new`, mark the top 10 gaps meaningful / trivial / nonsense, spot-check "still open" ones on Google Scholar. This decides whether the next effort goes to dimensions, detection or prior-work matching.
-2. **Push and open the PR** so the team can see the work: `git push -u origin redesign/gap-cartography && gh pr create`.
+2. **Open the PR** so the team can see the work (the branch is pushed): `gh pr create`.
 3. **Semantic Scholar key** → re-run the battery build and compare how many abstracts are recovered.
 4. **Deploy to the VPS** (`deploy/README.md`): needs the server, a domain, and the MongoDB choice.
 5. **Sign-in** once the provider is chosen (backend ready; web needs the provider's sign-in screen and `setTokenGetter`).
