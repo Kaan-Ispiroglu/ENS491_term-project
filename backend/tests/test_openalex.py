@@ -111,3 +111,23 @@ def test_year_and_until_filters_reach_the_query():
     assert semantic_params["search.semantic"] == "q"
     assert semantic_params["filter"] == "publication_year:2019-2021"
     assert "search" not in semantic_params
+
+
+def test_semantic_search_applies_a_cutoff_without_a_date_filter():
+    """OpenAlex answers HTTP 400 to a date filter on semantic search (seen live, 2026-11-15)."""
+    late = {**WORK, "id": "https://openalex.org/W2", "publication_date": "2024-09-01"}
+    undated = {**WORK, "id": "https://openalex.org/W3", "publication_date": None}
+    earlier_undated = {**WORK, "id": "https://openalex.org/W4", "publication_date": None, "publication_year": 2023}
+    body = {"results": [WORK, late, undated, earlier_undated], "meta": {"cost_usd": 0}}
+    client = OpenAlex(api_key="", use_cache=False)
+    with respx.mock(assert_all_called=False) as mock:
+        route = mock.get("https://api.openalex.org/works").mock(return_value=httpx.Response(200, json=body))
+        banded = asyncio.run(client.search("q", mode="semantic", years=(2022, 2025), until="2024-06-30"))
+        banded_params = route.calls.last.request.url.params
+        asyncio.run(client.search("q", mode="semantic", until="2024-06-30"))
+        open_params = route.calls.last.request.url.params
+
+    assert banded_params["filter"] == "publication_year:2022-2024"  # year cap, no date filter
+    assert open_params["filter"] == "publication_year:1900-2024"
+    # Kept: dated on or before the cutoff, or undated from an earlier year.
+    assert [p["id"] for p in banded] == ["W123", "W4"]

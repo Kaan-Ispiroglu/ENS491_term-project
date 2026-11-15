@@ -208,9 +208,15 @@ class OpenAlex:
         """Search works. `until` (YYYY-MM-DD) restricts to papers published on or before it (backtests).
         `fresh` bypasses the response cache."""
         filters = []
+        # OpenAlex's semantic search rejects date filters (HTTP 400) but accepts publication_year, so a
+        # cutoff is applied there as a year cap plus a check of each result's date below.
+        by_year_only = bool(until) and mode == "semantic"
+        if by_year_only:
+            last = int(until[:4])
+            years = (min(years[0], last), min(years[1], last)) if years else (1900, last)
         if years:
             filters.append(f"publication_year:{years[0]}-{years[1]}")
-        if until:
+        if until and not by_year_only:
             filters.append(f"to_publication_date:{until}")
         params: dict[str, Any] = {
             "per-page": per_page,
@@ -224,7 +230,15 @@ class OpenAlex:
             params["page"] = page
             params["sort"] = sort
         body = await self.get("/works", params, fresh=fresh)
-        return [normalize(w) for w in body.get("results") or [] if w.get("id")]
+        found = [normalize(w) for w in body.get("results") or [] if w.get("id")]
+        if by_year_only:
+            # An undated paper from the cutoff year could be from after the cutoff, so it is dropped too.
+            found = [
+                p for p in found
+                if (p["publicationDate"] and p["publicationDate"] <= until)
+                or (not p["publicationDate"] and p["year"] < int(until[:4]))
+            ]
+        return found
 
     @staticmethod
     def _filter(years: tuple[int, int] | None, until: str | None) -> str | None:
