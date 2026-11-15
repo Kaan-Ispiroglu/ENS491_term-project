@@ -187,3 +187,39 @@ def test_400_on_the_plain_retry_too_keeps_structured_output_on(monkeypatch):
     with pytest.raises(LLMError):
         run(p.complete("s", "p", SCHEMA, 0.0))
     assert p.json_schema is True
+
+
+def test_paid_tasks_go_to_the_paid_model_only(monkeypatch):
+    monkeypatch.delenv("LLM_PAID_TASKS", raising=False)
+    free = Scripted("groq:a", ['{"ok": true}'])
+    paid = Scripted("openrouter:b", ['{"ok": false}'])
+    router = LLMRouter([free, paid])
+    assert run(router.json(task="recheck.value", system="s", prompt="p", schema=SCHEMA)) == {"ok": False}
+    assert (free.calls, paid.calls) == (0, 1)
+    # Other tasks keep the usual order, and their cached answers stay apart.
+    assert run(router.json(task="extract.papers", system="s", prompt="p", schema=SCHEMA)) == {"ok": True}
+    assert (free.calls, paid.calls) == (1, 1)
+
+
+def test_paid_task_does_not_fall_back_to_a_free_model(monkeypatch):
+    monkeypatch.delenv("LLM_PAID_TASKS", raising=False)
+    free = Scripted("groq:a", ['{"ok": true}'])
+    paid = Scripted("openrouter:b", [LLMError("down")])
+    with pytest.raises(LLMError):
+        run(LLMRouter([free, paid], max_wait=0.2).json(task="recheck.value", system="s", prompt="p2", schema=SCHEMA))
+    assert free.calls == 0
+
+
+def test_paid_task_reasks_an_answer_a_free_model_gave_earlier(monkeypatch):
+    free = Scripted("groq:a", ['{"ok": true}'])
+    monkeypatch.setenv("LLM_PAID_TASKS", "")
+    assert run(LLMRouter([free]).json(task="recheck.value", system="s", prompt="p3", schema=SCHEMA)) == {"ok": True}
+    monkeypatch.delenv("LLM_PAID_TASKS")
+    paid = Scripted("openrouter:b", ['{"ok": false}'])
+    assert run(LLMRouter([free, paid]).json(task="recheck.value", system="s", prompt="p3", schema=SCHEMA)) == {"ok": False}
+
+
+def test_paid_task_uses_any_model_when_no_paid_one_is_configured(monkeypatch):
+    monkeypatch.delenv("LLM_PAID_TASKS", raising=False)
+    free = Scripted("groq:a", ['{"ok": true}'])
+    assert run(LLMRouter([free]).json(task="recheck.value", system="s", prompt="p4", schema=SCHEMA)) == {"ok": True}

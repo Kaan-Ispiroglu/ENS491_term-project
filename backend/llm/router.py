@@ -228,6 +228,20 @@ def providers_from_env() -> list[Provider]:
 # ── Router ───────────────────────────────────────────────────────────────────
 
 
+def paid_tasks() -> set[str]:
+    """Tasks answered only by the paid model when one is configured (LLM_PAID_TASKS, comma-separated).
+
+    The direct question about one value ("does" / "mentions" / "no") decides whether a paper closes a
+    gap, and the free-tier models were too ready to answer "does" (live builds, 2026-11-15). Set
+    LLM_PAID_TASKS= (empty) to let every model answer every task again.
+    """
+    return {t.strip() for t in os.environ.get("LLM_PAID_TASKS", "recheck.value").split(",") if t.strip()}
+
+
+def is_paid(provider: Provider) -> bool:
+    return provider.name.startswith("openrouter:")
+
+
 def _cache_key(task: str, system: str, prompt: str, schema: dict | None) -> str:
     raw = json.dumps([task, system, prompt, schema], sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(raw.encode()).hexdigest()
@@ -299,7 +313,14 @@ class LLMRouter:
         return await self._call(task, system, prompt, None, temperature, attempts)
 
     async def _call(self, task, system, prompt, schema, temperature, attempts):
-        key = _cache_key(task, system, prompt, schema)
+        pool = self.providers
+        key_task = task
+        if task in paid_tasks():
+            paid = [p for p in self.providers if is_paid(p)]
+            if paid:
+                # No fallback to the free models, and answers they gave earlier are not reused.
+                pool, key_task = paid, f"{task}@paid"
+        key = _cache_key(key_task, system, prompt, schema)
         cache = get_db().llm_cache
         if self.use_cache:
             hit = cache.find_one({"_id": key})
@@ -313,7 +334,7 @@ class LLMRouter:
         errors: list[str] = []
         failures = 0
         while True:
-            provider = await self._acquire(deadline)
+            provider = await self._acquire(deadline, pool)
             if provider is None:
                 raise LLMError(f"{task}: all providers failed: {' | '.join(errors[-6:]) or 'rate limited'}")
             try:
@@ -351,13 +372,13 @@ class LLMRouter:
                 self._cool(provider, 15)
                 errors.append(f"{provider.name}: {str(e)[:200]}")
             log.warning("llm %s failed on %s: %s", task, provider.name, errors[-1])
-            if failures >= attempts * max(1, len(self.providers)):
+            if failures >= attempts * max(1, len(pool)):
                 raise LLMError(f"{task}: all providers failed: {' | '.join(errors[-6:])}")
 
     def _cool(self, provider: Provider, seconds: float) -> None:
         self._cooldown[provider.name] = max(self._cooldown.get(provider.name, 0), time.monotonic() + seconds)
 
-    async def _acquire(self, deadline: float) -> Provider | None:
+    async def _acquire(self, deadline: float, pool: list[Provider] | None = None) -> Provider | None:
         """The first provider (in preference order) free to take a request, waiting if none is.
 
         Reserving the slot happens without an await in between, so concurrent calls
@@ -366,7 +387,7 @@ class LLMRouter:
         while True:
             now = time.monotonic()
             best: tuple[float, int, Provider] | None = None
-            for i, p in enumerate(self.providers):
+            for i, p in enumerate(pool if pool is not None else self.providers):
                 at = max(self._cooldown.get(p.name, 0), self._next_slot.get(p.name, 0))
                 if best is None or (at, i) < best[:2]:
                     best = (at, i, p)

@@ -69,6 +69,17 @@ Order for the live runs, each needing an OK on cost: (1) rebuild the battery map
 - Builds now take about 23–35 minutes (9 before); extraction of the larger paper set is the slow step. OpenAlex spend for the day: $0.27. Model spend was not measured.
 - `data/store.json` now also holds `…-rhsv`, `…-cjx2` and `bt-battery-state-of-health-standard`. A copy from before these runs was kept only in the session scratchpad and is not preserved.
 
+### Direct question on the paid model (2026-11-15, later)
+
+- **Change:** the task `recheck.value` is answered only by the paid model when `OPENROUTER_MODELS` is set (`paid_tasks()` in `backend/llm/router.py`, setting `LLM_PAID_TASKS`, default `recheck.value`). No fallback to free models for it; its cached answers are kept apart (`@paid` in the cache key). Without a paid model every model answers as before. Four tests in `test_router.py`.
+- **Re-check of `battery-state-of-health-cjx2`** (detect → prior-work check → likelihood → report; 71 model calls, all direct questions on Haiku 5.5): the six candidate combinations became three.
+  - Dropped at detection, because the second look now found a map paper that does both: Gaussian process × joint SOC/SOH (W4407022117, "joint state-parameter estimator"), impedance × joint SOC/SOH (W4220719781, "parameter values that can be used to assess the SOC and SOH"), temperature × second-life (W4211166753; this one is still loose: "lumped thermal models" read as a temperature input, "identifies ... second-life ... points" read as the setting).
+  - Support vector regression × battery pack: still already studied (Zeng et al. 2023), clean.
+  - Incremental capacity / differential voltage × internal resistance: still already studied (Souza and Morcrette 2025), both sides confirmed with quotes; defensible.
+  - Partial charging × internal resistance: was already studied, now **partly open** (the earlier closing paper no longer passes; closest work mentions impedance rise only as background).
+- **Conclusion:** the paid model is stricter on closes, but it also finds more second values in map papers, so fewer combinations survive detection. On this map (362 mapped papers) no combination is fully open. The remaining looseness is in "setting" and "input" values named in passing (the temperature case). Next: a larger harvest so "Estimation method × Input signal" is in range, and the backtest, which is the real test of whether stricter answers help.
+- Store before this re-check: scratchpad `store.before-paid-recheck.json` (session-local, not in the repo).
+
 ### What is waiting on a person
 
 1. **Annotate topic 1.** `eval/gold/llm-hallucination-detection_annotate.csv` (100 papers, 2020–2025) with `…_dimensions.json`. Copy once per annotator, follow `eval/gold/ANNOTATION_GUIDE.md` (record `none` for "not stated"; two values as `a|b`). It was exported from map `hallucination-detection-7mc3`, whose four dimensions differ from the backtest episode's three; say if topic 1 should be the battery map instead.
