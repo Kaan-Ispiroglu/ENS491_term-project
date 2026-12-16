@@ -375,9 +375,21 @@
 }
 
 @media (max-width: 640px) {
+  /* One row per axis ("Compare [rows]" / "against [columns]") so each select gets the full
+     width; side by side they cut "Detection method" to "Dete". */
+  .mv-controls {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
   .mv-controls select {
     min-width: 0;
-    flex: 1;
+    width: 100%;
+  }
+
+  .mv-swap {
+    grid-column: 3;
+    grid-row: 1 / span 2;
   }
 
   .mv-plate {
