@@ -96,20 +96,25 @@
   margin: 0;
   padding: 0;
   display: grid;
+  /* minmax(0, 1fr): without it the column grows to fit its widest row, so the
+     value-kind select pushed the rows out of the card and over the next one. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 }
 
 .value {
   display: flex;
+  flex-wrap: wrap; /* a narrow card moves the value-kind select under the value's name */
   align-items: center;
-  gap: 4px;
+  gap: 0 4px;
   border-radius: var(--r-2);
   background: var(--sheet-2);
   padding-right: 4px;
+  padding-bottom: 4px;
 }
 
 .value-input {
-  flex: 1;
+  flex: 1 1 10em; /* keep about ten characters of the name readable before wrapping */
   min-width: 0;
   height: 34px;
   border: 1px solid transparent;
@@ -229,6 +234,7 @@
 .value-kind {
   flex: none;
   max-width: 132px;
+  margin-left: auto;
   height: 26px;
   border: 1px solid var(--rule);
   border-radius: var(--r-2);
