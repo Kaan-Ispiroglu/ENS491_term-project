@@ -191,6 +191,12 @@
   border-top: 1px solid var(--rule);
 }
 
+/* Keep the floating assistant button above the bar so it never covers "Build the map".
+   --scope-bar-h is set by Scope.tsx from the bar's measured height. */
+.shell:has(.scope-bar) .as-launch {
+  bottom: calc(var(--scope-bar-h, 72px) + 16px);
+}
+
 .scope-bar-info {
   display: flex;
   gap: 16px;
