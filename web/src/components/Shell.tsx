@@ -70,7 +70,8 @@ export function Shell() {
 
   return (
     <div className={`shell ${askOpen && assistantAvailable ? 'has-assistant' : ''}`}>
-      <aside className={`rail ${navOpen ? 'is-open' : ''}`}>
+      {/* Named so screen-reader users can tell it apart from the other side regions on a page. */}
+      <aside className={`rail ${navOpen ? 'is-open' : ''}`} aria-label="Sidebar">
         <div className="rail-top">
           <NavLink to="/" className="brand" aria-label="ResearchLens home">
             <Mark />
