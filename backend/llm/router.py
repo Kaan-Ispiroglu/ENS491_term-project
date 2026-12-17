@@ -233,9 +233,12 @@ def paid_tasks() -> set[str]:
 
     The direct question about one value ("does" / "mentions" / "no") decides whether a paper closes a
     gap, and the free-tier models were too ready to answer "does" (live builds, 2026-11-15). Set
-    LLM_PAID_TASKS= (empty) to let every model answer every task again.
+    LLM_PAID_TASKS= (empty) to let every model answer every task again. The confirmation questions
+    of the text-gap check (`textcheck.confirm`) and of the contradiction detector (`detect.conflict`)
+    decide a verdict the same way, so they go to the paid model too; both run only behind a flag.
     """
-    return {t.strip() for t in os.environ.get("LLM_PAID_TASKS", "recheck.value").split(",") if t.strip()}
+    default = "recheck.value,textcheck.confirm,detect.conflict"
+    return {t.strip() for t in os.environ.get("LLM_PAID_TASKS", default).split(",") if t.strip()}
 
 
 def is_paid(provider: Provider) -> bool:

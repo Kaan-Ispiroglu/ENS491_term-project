@@ -1,4 +1,5 @@
-"""Candidate gaps: unstudied combinations on every dimension pair, and recurring limitations."""
+"""Candidate gaps: unstudied combinations on every dimension pair, recurring limitations, and
+(behind CONTRADICTION_GAPS, see contradict.py) conflicting findings."""
 
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ from typing import Any
 
 import numpy as np
 
+from backend.config import get_settings
 from backend.llm.prompts import system
 from backend.pipeline.base import StageContext, dim_name, dim_value_label as _label, find_span, has_value, paper_values, today, value_kind
 from backend.pipeline.confidence import UNCHECKED_P
@@ -468,6 +470,8 @@ def limitation_gap(ctx: StageContext, g: dict[str, Any]) -> dict[str, Any]:
         "claim": f"Papers from {years[0]} to {years[-1]} keep reporting the same limitation: {label.lower()}.",
         **({"cell": cell} if cell else {}),
         "cells2d": False,
+        # The papers that report it; the prior-work check (textcheck.py) leaves them out of its candidates.
+        "paperIds": sorted(p["id"] for p, _ in members),
         "detectorScore": score,
         "feasibility": 0.5,
         "grounds": [
@@ -584,8 +588,13 @@ async def run(ctx: StageContext) -> None:
     if ctx.project.get("implausible"):
         ctx.update_project(implausible=[])
     groups = await group_limitations(ctx, papers)
+    conflicts: list[dict[str, Any]] = []
+    if (ctx.settings or get_settings()).contradiction_gaps:
+        from backend.pipeline import contradict  # imports this module
 
-    gaps = [cell_gap(ctx, c) for c in cells] + [limitation_gap(ctx, g) for g in groups]
+        conflicts = [contradict.contradiction_gap(ctx, g) for g in await contradict.group_claims(ctx, papers)]
+
+    gaps = [cell_gap(ctx, c) for c in cells] + [limitation_gap(ctx, g) for g in groups] + conflicts
     seen: dict[str, dict[str, Any]] = {}
     for g in gaps:
         if g["id"] not in seen or g["detectorScore"] > seen[g["id"]]["detectorScore"]:
@@ -619,9 +628,11 @@ async def run(ctx: StageContext) -> None:
         ctx.db.gaps.insert_many(final)
     await ctx.count(gaps=len(kept))
     n_cells = sum(g["kind"] == "empty-cell" for g in kept)
-    n_lim = len(kept) - n_cells
+    n_con = sum(g["kind"] == "contradiction" for g in kept)
+    n_lim = len(kept) - n_cells - n_con
     await ctx.log(
-        f"Found {n_cells} unstudied combination{'' if n_cells == 1 else 's'} and "
-        f"{n_lim} recurring limitation{'' if n_lim == 1 else 's'}"
+        f"Found {n_cells} unstudied combination{'' if n_cells == 1 else 's'}"
+        + (f", {n_lim} recurring limitation{'' if n_lim == 1 else 's'} and " if n_con else " and ")
+        + (f"{n_con} conflicting finding{'' if n_con == 1 else 's'}" if n_con else f"{n_lim} recurring limitation{'' if n_lim == 1 else 's'}")
         + (f"; {len(set_aside)} set aside as implausible" if set_aside else "")
     )

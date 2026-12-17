@@ -49,6 +49,12 @@ class Settings:
     # Extraction accuracy r before a gold set exists (design doc default).
     default_extraction_accuracy: float = field(default_factory=lambda: _float("EXTRACTION_ACCURACY", 0.85))
 
+    # Supervisor-feedback features (docs/DRAFT_FINAL_RESULTS.md), off by default.
+    # PERSISTENT_CHECK=1: recurring-limitation and conflicting-finding gaps also get a prior-work check.
+    persistent_check: bool = field(default_factory=lambda: _env("PERSISTENT_CHECK", "0") == "1")
+    # CONTRADICTION_GAPS=1: detect gaps from papers whose stated findings conflict.
+    contradiction_gaps: bool = field(default_factory=lambda: _env("CONTRADICTION_GAPS", "0") == "1")
+
     # Disable the nightly watch job (tests, one-off scripts).
     scheduler_enabled: bool = field(default_factory=lambda: _env("SCHEDULER", "1") != "0")
 
