@@ -54,6 +54,8 @@ class Settings:
     persistent_check: bool = field(default_factory=lambda: _env("PERSISTENT_CHECK", "0") == "1")
     # CONTRADICTION_GAPS=1: detect gaps from papers whose stated findings conflict.
     contradiction_gaps: bool = field(default_factory=lambda: _env("CONTRADICTION_GAPS", "0") == "1")
+    # PAPER_READING=1: the assistant can open one paper and answer from its text (pipeline/paper_reader.py).
+    paper_reading: bool = field(default_factory=lambda: _env("PAPER_READING", "0") == "1")
 
     # Disable the nightly watch job (tests, one-off scripts).
     scheduler_enabled: bool = field(default_factory=lambda: _env("SCHEDULER", "1") != "0")

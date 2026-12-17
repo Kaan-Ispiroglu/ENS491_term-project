@@ -11,6 +11,12 @@ def handle(system: str, prompt: str, schema: dict | None) -> dict:
     nums = [int(n) for n in re.findall(r"^\[(\d+)\]", ctx, re.M)]
     cites = nums[:2]
     text = "This answer comes from the map. " + " ".join(f"The map lists this source [{n}]." for n in cites) if cites else "The map does not contain an answer to that."
+    passages = re.findall(r"^\[(\d+)\] \w[\w ]*, passage \d+: \"(.*)\"$", ctx, re.M)
+    if passages and "PAPER OPEN FOR READING" in ctx:
+        # Reading a paper: quote its first passage verbatim and cite every passage shown.
+        n0, first = passages[0]
+        cites = [int(n) for n, _ in passages]
+        text = f"The paper says: “{first}” [{n0}]. " + " ".join(f"See also [{n}]." for n, _ in passages[1:])
     command = {"type": "none", "x": "", "y": "", "kind": ""}
     clarify = {"kind": "none", "dim": ""}
     dims = re.findall(r"^- (\w+): (.+?);", ctx, re.M)

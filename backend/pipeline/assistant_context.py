@@ -12,6 +12,7 @@ from typing import Any
 from pymongo.database import Database
 
 from backend.pipeline.confidence import band_basis, band_label
+from backend.pipeline.paper_reader import select_passages
 from backend.pipeline.base import cite_label, dim_name, dim_value_label, tokens
 
 MAX_PAPERS = 12
@@ -32,6 +33,7 @@ class Context:
     source_gap: dict[int, str] = field(default_factory=dict)  # source number -> gap id
     project: dict[str, Any] | None = None
     gaps: list[dict[str, Any]] = field(default_factory=list)
+    paper: dict[str, Any] | None = None  # the paper open for reading, if any
 
 
 class _Builder:
@@ -54,8 +56,14 @@ class _Builder:
         self.lines.append(text)
 
 
-def build_context(db: Database, user: str, question: str, project_id: str | None = None, gap_id: str | None = None) -> Context | None:
-    """Context for one question, or None when the project is not the user's."""
+def build_context(
+    db: Database, user: str, question: str, project_id: str | None = None, gap_id: str | None = None,
+    paper: dict[str, Any] | None = None,
+) -> Context | None:
+    """Context for one question, or None when the project is not the user's.
+
+    `paper` (a stored paper of this project) is shown first, as numbered passages the answer can cite.
+    """
     b = _Builder()
     if not project_id:
         return _home_context(db, user, b)
@@ -85,6 +93,8 @@ def build_context(db: Database, user: str, question: str, project_id: str | None
                    f"verdict: {g['verdict']} | how open it still looks: {band_label(g)} | {g.get('claim', '')}")
     if focus:
         _gap_detail(b, focus, project_id)
+    if paper:
+        _paper_open(b, paper, question)
 
     b.line("\nPAPERS MOST RELEVANT TO THE QUESTION (with exact quotes from the paper):")
     for p in _relevant(papers, question, dims, focus):
@@ -96,7 +106,7 @@ def build_context(db: Database, user: str, question: str, project_id: str | None
                 b.line(f"    quote ({dim_name(dims, d)}): \"{ev['text']}\"")
         for lim in (p.get("limitations") or [])[:1]:
             b.line(f"    limitation: \"{lim['text']}\"")
-    return Context("\n".join(b.lines), b.sources, b.source_gap, project, gaps)
+    return Context("\n".join(b.lines), b.sources, b.source_gap, project, gaps, paper)
 
 
 def _home_context(db: Database, user: str, b: _Builder) -> Context:
@@ -151,6 +161,17 @@ def _gap_detail(b: _Builder, g: dict[str, Any], project_id: str) -> None:
         b.line(f"{band_label(g)}. {basis}")
     if g.get("question"):
         b.line(f"Research question: {g['question']}")
+
+
+def _paper_open(b: _Builder, p: dict[str, Any], question: str) -> None:
+    n = b.add(cite_label(p))
+    b.line(f"\nPAPER OPEN FOR READING [{n}]: {p.get('title')} | {p.get('year')} | cited {p.get('citations', 0)}x")
+    passages = select_passages(p, question)
+    if not passages:
+        b.line("(No abstract is available for this paper, so its text cannot be read.)")
+    for ps in passages:
+        pn = b.add(f"{cite_label(p)} {ps.section}, passage {ps.n}.")
+        b.line(f"[{pn}] {ps.section}, passage {ps.n}: \"{ps.text}\"")
 
 
 def _relevant(papers: list[dict[str, Any]], question: str, dims: list[dict[str, Any]], focus: dict[str, Any] | None) -> list[dict[str, Any]]:
