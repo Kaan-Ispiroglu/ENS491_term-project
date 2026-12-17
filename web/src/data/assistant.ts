@@ -97,6 +97,17 @@ export function askAssistant(question: string) {
   window.dispatchEvent(new CustomEvent<string>(ASK_EVENT, { detail: question }));
 }
 
+/** Opens the assistant on one paper of a map: later questions are answered from that paper's text. */
+export const READ_EVENT = 'researchlens:read';
+export interface ReadingPaper {
+  projectId: string;
+  id: string;
+  title: string;
+}
+export function readWithAssistant(paper: ReadingPaper) {
+  window.dispatchEvent(new CustomEvent<ReadingPaper>(READ_EVENT, { detail: paper }));
+}
+
 /** Demo replies: the scripted answer plus follow-up chips and one-click actions. */
 export function answer(raw: string, ctx: AssistantContext): Reply {
   const reply = answerCore(raw, ctx);

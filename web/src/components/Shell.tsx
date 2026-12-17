@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { matchPath, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { ASK_EVENT } from '../data/assistant';
+import { ASK_EVENT, READ_EVENT } from '../data/assistant';
 import { useStore, visibleGaps } from '../data/store';
 import { Assistant } from './Assistant';
 import { Icon } from './Icon';
@@ -54,7 +54,11 @@ export function Shell() {
   useEffect(() => {
     const open = () => setAskOpen(true);
     window.addEventListener(ASK_EVENT, open);
-    return () => window.removeEventListener(ASK_EVENT, open);
+    window.addEventListener(READ_EVENT, open);
+    return () => {
+      window.removeEventListener(ASK_EVENT, open);
+      window.removeEventListener(READ_EVENT, open);
+    };
   }, []);
 
   const closeAsk = useCallback(() => setAskOpen(false), []);

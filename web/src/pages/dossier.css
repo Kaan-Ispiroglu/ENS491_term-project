@@ -510,3 +510,8 @@
 .report-head > .qr {
   margin-top: 12px;
 }
+
+.quote-read {
+  padding: 2px 8px;
+  font-size: 12.5px;
+}

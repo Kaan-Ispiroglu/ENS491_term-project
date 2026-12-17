@@ -15,7 +15,7 @@ Branch: `feature/supervisor-feedback` (from `redesign/gap-cartography`).
 | Large map | Battery state-of-health, ~1,200 papers, finer dimensions | Not built |
 | Supervisor feedback 1: read the important papers in full | Full text for the most cited papers and for papers that close a gap | Not started |
 | Supervisor feedback 2: gaps without dimensions | Recurring limitations, conflicting findings | Code done, behind flags, offline tests; live numbers pending |
-| Supervisor feedback 3: reading a paper in the assistant | Paper content as numbered sources in the chat | Backend done behind `PAPER_READING` (abstract only for now), offline tests; UI button pending |
+| Supervisor feedback 3: reading a paper in the assistant | Paper content as numbered sources in the chat | Done behind `PAPER_READING` (abstract only for now): backend with offline tests, UI buttons; web type-check and build pass; not yet tried against a live map |
 | E6 user study | Pilot | Moved to weeks 13–14 (at most a 2–3 person pilot before the draft) |
 | Deployment | Public deployment | Moved to weeks 13–14 |
 
@@ -88,6 +88,8 @@ Added behind `PAPER_READING=1` (off by default):
 - With the flag off, a request with `paperId` is answered from the map as before, and the reply starts with one sentence saying that reading a single paper is turned off.
 
 Tests: `backend/tests/test_paper_reader.py` (12), offline.
+
+UI: a "Read with the assistant" button under each paper of a map cell, and under a gap-report quote when exactly one paper of the map has that exact title. The assistant panel then shows "Reading: <title>" with a "Stop reading" button and keeps that conversation apart from the map's. Hidden in demo mode.
 
 ## Open items
 
