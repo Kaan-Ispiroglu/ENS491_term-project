@@ -33,8 +33,12 @@ class Passage:
 def paper_sections(paper: dict[str, Any]) -> list[dict[str, str]]:
     """The readable sections of a paper, in reading order: [{"section", "text"}].
 
-    Abstract only for now; a paper with no abstract has no readable text.
+    The cached full-text sections when the caller attached them (`fullTextSections`, FULL_TEXT=1),
+    otherwise the abstract; a paper with neither has no readable text.
     """
+    full = [s for s in paper.get("fullTextSections") or [] if (s.get("text") or "").strip()]
+    if full:
+        return [{"section": s["section"], "text": s["text"]} for s in full]
     abstract = (paper.get("abstract") or "").strip()
     return [{"section": "Abstract", "text": abstract}] if abstract else []
 

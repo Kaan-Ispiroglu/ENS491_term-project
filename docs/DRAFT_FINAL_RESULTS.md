@@ -13,7 +13,7 @@ Branch: `feature/supervisor-feedback` (from `redesign/gap-cartography`).
 | E4 sensitivity | Prior-work check sensitivity, n = 30 | Not run (needs the stored maps and API keys) |
 | E5 backtest | Large map, baselines and ablations | Not run (needs the stored maps and API keys) |
 | Large map | Battery state-of-health, ~1,200 papers, finer dimensions | Not built |
-| Supervisor feedback 1: read the important papers in full | Full text for the most cited papers and for papers that close a gap | Not started |
+| Supervisor feedback 1: read the important papers in full | Full text for the most cited papers and for papers that close a gap | Core done behind `FULL_TEXT` (find, download, sections, cache; used by paper reading); not yet run in a build, not yet used by the prior-work check or the limitation detector |
 | Supervisor feedback 2: gaps without dimensions | Recurring limitations, conflicting findings | Code done, behind flags, offline tests; live numbers pending |
 | Supervisor feedback 3: reading a paper in the assistant | Paper content as numbered sources in the chat | Done behind `PAPER_READING` (abstract only for now): backend with offline tests, UI buttons; web type-check and build pass; not yet tried against a live map |
 | E6 user study | Pilot | Moved to weeks 13–14 (at most a 2–3 person pilot before the draft) |
@@ -90,6 +90,20 @@ Added behind `PAPER_READING=1` (off by default):
 Tests: `backend/tests/test_paper_reader.py` (12), offline.
 
 UI: a "Read with the assistant" button under each paper of a map cell, and under a gap-report quote when exactly one paper of the map has that exact title. The assistant panel then shows "Reading: <title>" with a "Stop reading" button and keeps that conversation apart from the map's. Hidden in demo mode.
+
+## Full text of important papers (supervisor feedback 1, core)
+
+Added behind `FULL_TEXT=1` (off by default), `backend/pipeline/fulltext.py`, dependency `pypdf`:
+
+- Source: OpenAlex `best_oa_location.pdf_url` (else `open_access.oa_url` when it is a PDF), only when the location's licence is Creative Commons or public domain. One extra cached OpenAlex request per paper (`select=id,best_oa_location,open_access`); the map's own requests are unchanged.
+- Download with a 20 MB and 40 s limit; a response that is not a PDF is refused. Text by pypdf, split into sections by headings (Introduction, Methods, Results, Discussion, Limitations, Future work, Conclusion...), stopping at the references.
+- Cached per paper in the `fulltext` collection with its outcome (`ok`, `no-open-pdf`, `download-failed`, `no-text`), so a paper is fetched once.
+- Important papers (`important_papers`): the `FULL_TEXT_TOP_N` (default 20) most cited map papers plus the map papers the prior-work check names as closing or partly closing a gap.
+- Paper reading uses the cached sections instead of the abstract when they exist; passages are then labelled with their section ("Limitations, passage 1"). The full text itself is never shown, only cited passages.
+
+Tests: `backend/tests/test_fulltext.py` (12), offline (a PDF generated in the test, mocked HTTP, fake OpenAlex).
+
+Still to do: a build step that fetches the important papers; the prior-work check reading full text when the abstract does not decide; the limitation detector reading the Limitations and Future work sections (option c). To measure: PDFs found and downloaded, effect on build time and cost, gaps whose verdict changed.
 
 ## Open items
 

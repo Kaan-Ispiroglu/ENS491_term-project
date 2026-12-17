@@ -12,3 +12,4 @@ numpy>=2.0
 scipy>=1.14
 apscheduler>=3.10,<4
 pyjwt[crypto]>=2.9
+pypdf>=5,<7  # full text of open-access papers (FULL_TEXT=1)

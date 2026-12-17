@@ -293,6 +293,12 @@ async def assistant(body: AssistantRequest, user: str = Depends(current_user)) -
         paper = db.papers.find_one({"projectId": body.project_id, "id": body.paper_id, "relevant": True})
         if paper is None:
             raise HTTPException(404, "That paper is not on this map.")
+        if get_settings().full_text:
+            from backend.pipeline.fulltext import cached_sections
+
+            sections = cached_sections(db, paper)
+            if sections:
+                paper = {**paper, "fullTextSections": sections}
     ctx = build_context(db, user, body.question, body.project_id, body.gap_id, paper)
     if ctx is None:
         raise HTTPException(404, "That map was not found.")
