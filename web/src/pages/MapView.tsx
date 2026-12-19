@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, NETWORK_ERROR } from '../api/client';
-import { askAssistant } from '../data/assistant';
+import { askAssistant, readWithAssistant } from '../data/assistant';
 import type { Question } from '../data/conversation';
 import { QuestionCard } from '../components/QuestionCard';
 import { QuickReplies } from '../components/QuickReplies';
@@ -439,6 +439,16 @@ function CellInspector({
               {x.titleOnly && <span className="paper-tag"> · Title only</span>}
             </span>
             {otherValues(x).length > 0 && <span className="paper-meta">also: {otherValues(x).join(', ')}</span>}
+            {mode === 'api' && !x.titleOnly && (
+              <button
+                type="button"
+                className="btn btn-ghost paper-read"
+                onClick={() => readWithAssistant({ projectId: p.id, id: x.id, title: x.title })}
+                aria-label={`Read with the assistant: ${x.title}`}
+              >
+                Read with the assistant
+              </button>
+            )}
           </li>
         ))}
       </ol>

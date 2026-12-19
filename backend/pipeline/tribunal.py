@@ -455,6 +455,11 @@ async def run(ctx: StageContext) -> None:
 
     await asyncio.gather(*(one(g) for g in gaps))
 
+    if ctx.settings is not None and ctx.settings.persistent_check:
+        from backend.pipeline import textcheck  # imports this module
+
+        await textcheck.run(ctx)
+
 
 # ── Challenge by DOI ─────────────────────────────────────────────────────────
 

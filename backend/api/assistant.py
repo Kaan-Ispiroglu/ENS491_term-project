@@ -14,6 +14,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 
 from backend.api.auth import current_user
+from backend.config import get_settings
 from backend.llm.prompts import system
 from backend.llm.router import LLMError, get_router
 from backend.pipeline.base import find_span
@@ -32,6 +33,10 @@ KIND_PHRASE = {
     "contradiction": "conflicting findings",
     "persistent": "recurring limitations",
 }
+READING_OFF = "Reading a single paper is turned off on this server, so this answer uses the map only."
+READING_RULES = """
+- A paper is open for reading: its passages are listed under PAPER OPEN FOR READING. Answer from those passages first and cite their numbers. If they do not contain the answer, say so in one sentence before using anything else in the context.
+"""
 UNAVAILABLE = "The research assistant is not available right now. Please try again in a few minutes."
 NO_ANSWER = "I could not find an answer to that in this map."
 
@@ -193,6 +198,8 @@ def _norm(q: str) -> str:
 
 def default_suggestions(ctx: Context, gap_id: str | None) -> list[str]:
     dims = (ctx.project or {}).get("dims") or []
+    if ctx.paper:
+        return ["What are its main findings?", "What limitations does it state?"]
     if ctx.project and gap_id and any(g["_id"] == gap_id for g in ctx.gaps):
         return ["Why is this likely still open?", "Which papers come closest?"]
     if ctx.project:
@@ -277,13 +284,29 @@ def build_actions(reply: dict[str, Any], ctx: Context, order: list[int], gap_id:
 
 @router.post("/api/assistant")
 async def assistant(body: AssistantRequest, user: str = Depends(current_user)) -> dict[str, Any]:
-    ctx = build_context(get_db(), user, body.question, body.project_id, body.gap_id)
+    db = get_db()
+    reading = bool(body.paper_id and body.project_id and get_settings().paper_reading)
+    paper = None
+    if reading:
+        if db.projects.find_one({"_id": body.project_id, "userId": user}, {"_id": 1}) is None:
+            raise HTTPException(404, "That map was not found.")
+        paper = db.papers.find_one({"projectId": body.project_id, "id": body.paper_id, "relevant": True})
+        if paper is None:
+            raise HTTPException(404, "That paper is not on this map.")
+        if get_settings().full_text:
+            from backend.pipeline.fulltext import cached_sections
+
+            sections = cached_sections(db, paper)
+            if sections:
+                paper = {**paper, "fullTextSections": sections}
+    ctx = build_context(db, user, body.question, body.project_id, body.gap_id, paper)
     if ctx is None:
         raise HTTPException(404, "That map was not found.")
+    note = READING_OFF if body.paper_id and not get_settings().paper_reading else None
     try:
         out = await get_router().json(
             task="assistant.answer",
-            system=system("assistant.answer", SYSTEM),
+            system=system("assistant.answer", SYSTEM + (READING_RULES if paper else "")),
             prompt=_prompt(ctx, body),
             schema=SCHEMA,
             temperature=0.2,
@@ -299,7 +322,7 @@ async def assistant(body: AssistantRequest, user: str = Depends(current_user)) -
     if not text and ask:
         text = "I need a little more detail to answer that."
     if not text:
-        return plain_reply(NO_ANSWER, suggestions)
+        return plain_reply(f"{note}\n\n{NO_ANSWER}" if note else NO_ANSWER, suggestions)
     reply: dict[str, Any] = {
         "text": text,
         "sources": [
@@ -318,4 +341,6 @@ async def assistant(body: AssistantRequest, user: str = Depends(current_user)) -
             reply["actions"] = actions
     if suggestions:
         reply["suggestions"] = suggestions
+    if note:
+        reply["text"] = f"{note}\n\n{reply['text']}"
     return reply

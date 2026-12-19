@@ -8,7 +8,7 @@ import { pendingView } from '../components/Pending';
 import { QuestionCard } from '../components/QuestionCard';
 import { QuickReplies } from '../components/QuickReplies';
 import { api } from '../api/client';
-import { askAssistant } from '../data/assistant';
+import { askAssistant, readWithAssistant } from '../data/assistant';
 import { answerText, type Question } from '../data/conversation';
 import { downloadFromUrl, downloadGapLocal, references } from '../data/exportGap';
 import { useStore } from '../data/store';
@@ -86,6 +86,11 @@ export function Dossier() {
   const events = p.events.filter((e) => e.gapId === g.id);
   const { refs, closedBy: closedRef, quotes: quoteRefs, rebuttal: rebuttalRef } = references(g);
   const showStudy = g.verdict !== 'closed' && g.verdict !== 'unverified';
+  /** The map paper a quote comes from, only when exactly one paper of the map has that exact title. */
+  const quotePaper = (title: string) => {
+    const hits = p.papers.filter((x) => x.title === title);
+    return hits.length === 1 && !hits[0].titleOnly ? hits[0] : undefined;
+  };
   let section = 0;
   const next = () => ++section;
 
@@ -299,7 +304,9 @@ export function Dossier() {
               <h2 className="report-h">
                 <span className="report-n">{next()}.</span> What authors have written
               </h2>
-              {g.quotes.map((q, i) => (
+              {g.quotes.map((q, i) => {
+                const source = mode === 'api' ? quotePaper(q.paper) : undefined;
+                return (
                 <blockquote key={q.span[0]} className="quote">
                   <p>
                     “{q.text}” <sup className="cite">[{quoteRefs[i]}]</sup>
@@ -309,9 +316,23 @@ export function Dossier() {
                     <span className="quote-span" title={`Characters ${q.span[0].toLocaleString()} to ${q.span[1].toLocaleString()} of the source text`}>
                       Verified quotation
                     </span>
+                    {source && (
+                      <>
+                        {' '}
+                        <button
+                          type="button"
+                          className="btn btn-ghost quote-read"
+                          onClick={() => readWithAssistant({ projectId: p.id, id: source.id, title: source.title })}
+                          aria-label={`Read with the assistant: ${source.title}`}
+                        >
+                          Read with the assistant
+                        </button>
+                      </>
+                    )}
                   </footer>
                 </blockquote>
-              ))}
+                );
+              })}
             </section>
           )}
 

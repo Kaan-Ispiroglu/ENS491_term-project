@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, NETWORK_ERROR } from '../api/client';
-import { answer, ASK_EVENT, SUGGESTIONS, type Reply, type ReplyAction } from '../data/assistant';
+import { answer, ASK_EVENT, READ_EVENT, SUGGESTIONS, type ReadingPaper, type Reply, type ReplyAction } from '../data/assistant';
 import { answerText, type Answer, type Question } from '../data/conversation';
 import { downloadFromUrl, downloadGapLocal } from '../data/exportGap';
 import { useStore } from '../data/store';
@@ -43,7 +43,8 @@ function Prose({ text }: { text: string }) {
 }
 
 /** Starter chips for an empty panel, by what is in view. */
-function starters(project?: Project, gap?: Gap) {
+function starters(project?: Project, gap?: Gap, reading?: ReadingPaper | null) {
+  if (reading) return ['What are its main findings?', 'What limitations does it state?', 'How does it relate to this map?'];
   if (gap) return ['Why is it still open?', 'How could I narrow it?', 'Has anyone done this already?'];
   if (project) return ['Summarise this map', 'Which gap should I start with?', 'Compare two dimensions'];
   return SUGGESTIONS.home;
@@ -60,7 +61,10 @@ export function Assistant({ open, onClose, project, gap }: Props) {
   const { projects, sendMapCommand, mode, flags, toggleWatch } = useStore();
   const nav = useNavigate();
   const [done, setDone] = useState<Record<string, true>>({});
-  const key = gap ? `gap:${gap.id}` : project ? `map:${project.id}` : 'home';
+  const [readingAny, setReading] = useState<ReadingPaper | null>(null);
+  // A paper is read only while its own map is in view.
+  const reading = readingAny && project && readingAny.projectId === project.id ? readingAny : null;
+  const key = reading ? `paper:${reading.projectId}:${reading.id}` : gap ? `gap:${gap.id}` : project ? `map:${project.id}` : 'home';
   const [threads, setThreads] = useState<Record<string, Message[]>>({});
   const [draft, setDraft] = useState('');
   const [thinking, setThinking] = useState(false);
@@ -99,7 +103,7 @@ export function Assistant({ open, onClose, project, gap }: Props) {
     if (mode === 'api') {
       const history = messages.map((m) => ({ role: m.role, text: m.text }));
       api
-        .ask({ question: q, projectId: project?.id, gapId: gap?.id, history })
+        .ask({ question: q, projectId: project?.id, gapId: gap?.id, paperId: reading?.id, history })
         .then((r) => finish({ ...r, sources: r.sources ?? [], links: r.links ?? [] }))
         .catch((e) => finish({ text: e instanceof Error ? e.message : NETWORK_ERROR, sources: [], links: [] }));
       return;
@@ -112,6 +116,12 @@ export function Assistant({ open, onClose, project, gap }: Props) {
     const onAsk = (e: Event) => askRef.current((e as CustomEvent<string>).detail);
     window.addEventListener(ASK_EVENT, onAsk);
     return () => window.removeEventListener(ASK_EVENT, onAsk);
+  }, []);
+
+  useEffect(() => {
+    const onRead = (e: Event) => setReading((e as CustomEvent<ReadingPaper>).detail);
+    window.addEventListener(READ_EVENT, onRead);
+    return () => window.removeEventListener(READ_EVENT, onRead);
   }, []);
 
   function answerCard(m: Message, q: Question, a: Answer) {
@@ -148,7 +158,7 @@ export function Assistant({ open, onClose, project, gap }: Props) {
     ask(draft);
   }
 
-  const about = gap ? gap.title : project ? project.topic : 'Your maps';
+  const about = reading ? reading.title : gap ? gap.title : project ? project.topic : 'Your maps';
 
   return (
     <aside className={`assistant ${open ? 'is-open' : ''}`} aria-label="Research assistant" aria-hidden={!open}>
@@ -168,11 +178,12 @@ export function Assistant({ open, onClose, project, gap }: Props) {
         {messages.length === 0 && (
           <div className="as-intro">
             <p>
-              Ask about the papers and gaps {project ? 'in this map' : 'in your maps'}. Answers come only from the map, with every
-              paper cited. When the map has no answer, I say so.
+              {reading
+                ? 'Ask about this paper. Answers come from its abstract, with every passage cited. When the paper has no answer, I say so.'
+                : `Ask about the papers and gaps ${project ? 'in this map' : 'in your maps'}. Answers come only from the map, with every paper cited. When the map has no answer, I say so.`}
             </p>
             <span className="t-label">Try asking</span>
-            <QuickReplies items={starters(project, gap).map((x) => ({ label: x, onClick: () => ask(x) }))} compact />
+            <QuickReplies items={starters(project, gap, reading).map((x) => ({ label: x, onClick: () => ask(x) }))} compact />
           </div>
         )}
 
@@ -234,17 +245,28 @@ export function Assistant({ open, onClose, project, gap }: Props) {
 
         {thinking && (
           <p className="msg-thinking" role="status">
-            Reading the map<span className="dots" aria-hidden />
+            {reading ? 'Reading the paper' : 'Reading the map'}<span className="dots" aria-hidden />
           </p>
         )}
       </div>
+
+      {reading && (
+        <div className="as-reading">
+          <p className="as-reading-text">
+            <span className="t-label">Reading</span> {reading.title}
+          </p>
+          <button type="button" className="btn btn-ghost" onClick={() => setReading(null)} aria-label={`Stop reading ${reading.title}`}>
+            Stop reading
+          </button>
+        </div>
+      )}
 
       <form className="as-input" onSubmit={submit}>
         <textarea
           ref={inputRef}
           rows={2}
           value={draft}
-          placeholder={gap ? 'Ask about this gap' : project ? 'Ask about this map' : 'Ask about your maps'}
+          placeholder={reading ? 'Ask about this paper' : gap ? 'Ask about this gap' : project ? 'Ask about this map' : 'Ask about your maps'}
           aria-label="Your question"
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {

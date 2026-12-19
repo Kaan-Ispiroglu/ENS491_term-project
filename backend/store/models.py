@@ -205,6 +205,8 @@ class AssistantRequest(Model):
     question: str = Field(min_length=1, max_length=2000)
     project_id: str | None = None
     gap_id: str | None = None
+    # A paper of the map to read (its OpenAlex id); used only when PAPER_READING=1.
+    paper_id: str | None = Field(default=None, max_length=200)
     history: list[AssistantMessage] = []
 
 

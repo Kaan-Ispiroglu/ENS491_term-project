@@ -294,3 +294,30 @@
     bottom: 16px;
   }
 }
+
+/* One paper open for reading (PAPER_READING on the server). */
+.as-reading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 20px;
+  border-top: 1px solid var(--rule);
+  background: var(--sheet-2);
+}
+
+.as-reading-text {
+  margin: 0;
+  min-width: 0;
+  font-family: var(--f-read);
+  font-size: 14px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.as-reading-text .t-label {
+  margin-right: 6px;
+  color: var(--ink-2);
+}

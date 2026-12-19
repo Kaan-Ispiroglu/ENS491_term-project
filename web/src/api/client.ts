@@ -132,6 +132,8 @@ export interface AssistantRequest {
   question: string;
   projectId?: string;
   gapId?: string;
+  /** A paper of the map for the assistant to read (only when the server has paper reading on). */
+  paperId?: string;
   history?: Array<{ role: 'user' | 'assistant'; text: string }>;
 }
 
