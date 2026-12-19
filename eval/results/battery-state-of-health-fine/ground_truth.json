@@ -1,0 +1,345 @@
+{
+  "cutoff": "2023-01-01",
+  "end": "2025-01-01",
+  "dimsHash": "f151e107331a03b90cd906cfe362c745946d1da6",
+  "matcher": "second-look-confirm-1",
+  "cells": {
+    "method=transfer-learning|target=joint": {
+      "cell": {
+        "method": "transfer-learning",
+        "target": "joint"
+      },
+      "filled": true,
+      "fillDate": "2023-07-10",
+      "fillingPapers": [
+        {
+          "id": "W4383751003",
+          "title": "Transfer Learning-Based State of Charge and State of Health Estimation for Li-Ion Batteries: A Review",
+          "date": "2023-07-10"
+        },
+        {
+          "id": "W4405632215",
+          "title": "A solution framework for the experimental data shortage problem of lithium-ion batteries: Generative adversarial network-based data augmentation for battery state estimation",
+          "date": "2024-12-20"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "transfer learning battery state of health estimation",
+        "domain adaptation lithium-ion battery SOH SOC joint estimation",
+        "multi-task learning state of charge state of health lithium battery",
+        "cross-domain transfer learning battery capacity degradation joint SOC SOH",
+        "deep transfer learning simultaneous SOC SOH estimation battery"
+      ]
+    },
+    "method=transfer-learning|signal=impedance": {
+      "cell": {
+        "method": "transfer-learning",
+        "signal": "impedance"
+      },
+      "filled": true,
+      "fillDate": "2023-10-09",
+      "fillingPapers": [
+        {
+          "id": "W4387469938",
+          "title": "State of health estimation of lithium-ion batteries using EIS measurement and transfer learning",
+          "date": "2023-10-09"
+        },
+        {
+          "id": "W4400444805",
+          "title": "A transfer learning-based ensemble learning model for electric vehicles lithium-ion battery capacity estimation using electrochemical impedance spectroscopy",
+          "date": "2024-07-09"
+        },
+        {
+          "id": "W4401173882",
+          "title": "Online multi-scenario impedance spectra generation for batteries based on small-sample learning",
+          "date": "2024-07-31"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "transfer learning for battery state of health estimation using electrochemical impedance spectroscopy",
+        "domain adaptation techniques for EIS-based battery SOH prediction",
+        "cross-domain battery health monitoring via impedance spectroscopy and transfer learning",
+        "transfer learning models for electrochemical impedance spectroscopy battery diagnostics",
+        "machine learning transferability in battery SOH estimation from impedance data"
+      ]
+    },
+    "signal=ica-dva|target=rul": {
+      "cell": {
+        "signal": "ica-dva",
+        "target": "rul"
+      },
+      "filled": true,
+      "fillDate": "2023-01-13",
+      "fillingPapers": [
+        {
+          "id": "W4316664722",
+          "title": "Remaining Useful Life Prediction for Lithium-Ion Batteries Based on the Partial Voltage and Temperature",
+          "date": "2023-01-13"
+        },
+        {
+          "id": "W4321195933",
+          "title": "LightGBM-Based Framework for Lithium-Ion Battery Remaining Useful Life Prediction Under Driving Conditions",
+          "date": "2023-02-17"
+        },
+        {
+          "id": "W4387251403",
+          "title": "A Study of incremental capacity analysis discrete wavelet transform-based feature extraction with stochastic analysis",
+          "date": "2023-09-04"
+        },
+        {
+          "id": "W4395042898",
+          "title": "A Lithium-Ion Battery Remaining Useful Life Prediction Method with A New Algorithm Based on Incremental Capacity Analysis",
+          "date": "2024-04-08"
+        },
+        {
+          "id": "W4396720023",
+          "title": "A Remaining Useful Life Indirect Prediction Method for Lithium-Ion Batteries Based on SA-DBN",
+          "date": "2024-05-01"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "incremental capacity analysis state of health lithium-ion",
+        "differential voltage curve battery remaining useful life prediction",
+        "IC curve feature extraction battery SOH estimation",
+        "dV/dQ peak tracking capacity fade remaining useful life",
+        "incremental capacity differential voltage RUL lithium battery"
+      ]
+    },
+    "signal=temperature|setting=second-life": {
+      "cell": {
+        "signal": "temperature",
+        "setting": "second-life"
+      },
+      "filled": true,
+      "fillDate": "2023-11-01",
+      "fillingPapers": [
+        {
+          "id": "W4388142176",
+          "title": "Assessment of Health Indicators to Detect the Aging State of Commercial Second-Life Lithium-Ion Battery Cells through Basic Electrochemical Cycling",
+          "date": "2023-11-01"
+        },
+        {
+          "id": "W4400453036",
+          "title": "Li-ion batteries life cycle from electric vehicles to energy storage",
+          "date": "2024-07-15"
+        },
+        {
+          "id": "W4403599432",
+          "title": "Second-life lithium-ion battery aging dataset based on grid storage cycling",
+          "date": "2024-10-21"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "battery state of health estimation temperature effects",
+        "lithium-ion SOH estimation thermal dependence second-life",
+        "second-life battery remaining useful life temperature-aware estimation",
+        "repurposed EV battery capacity fade thermal conditions SOH",
+        "battery aging diagnostics temperature second use stationary storage"
+      ]
+    },
+    "method=kalman-observer|signal=impedance": {
+      "cell": {
+        "method": "kalman-observer",
+        "signal": "impedance"
+      },
+      "filled": true,
+      "fillDate": "2023-02-06",
+      "fillingPapers": [
+        {
+          "id": "W4319297113",
+          "title": "Interacting Multiple Model for Lithium-Ion Battery State of Charge Estimation Based on the Electrochemical Impedance Spectroscopy",
+          "date": "2023-02-06"
+        },
+        {
+          "id": "W7205528159",
+          "title": "In-depth study and analysis of lithium-ion battery states using battery degradation data from electrochemical impedance spectroscopy",
+          "date": "2024-07-01"
+        },
+        {
+          "id": "W4416516347",
+          "title": "Co‐Estimation of State‐of‐Charge and State‐of‐Health Using Dual Fractional‐Order Adaptive Unscented Kalman Filter Under Different Temperature Levels",
+          "date": "2025-01-01"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "battery state of health impedance spectroscopy Kalman filter",
+        "Li-ion battery SOH estimation electrochemical impedance spectroscopy observer",
+        "battery internal resistance tracking electrochemical impedance spectroscopy state estimation",
+        "Kalman filter impedance spectroscopy battery degradation monitoring"
+      ]
+    },
+    "method=ensemble-tree|signal=cycle-data": {
+      "cell": {
+        "method": "ensemble-tree",
+        "signal": "cycle-data"
+      },
+      "filled": true,
+      "fillDate": "2024-06-03",
+      "fillingPapers": [
+        {
+          "id": "W4399290360",
+          "title": "Optimizing Lithium-Ion Battery Performance: Integrating Machine Learning and Explainable AI for Enhanced Energy Management",
+          "date": "2024-06-03"
+        },
+        {
+          "id": "W4400444805",
+          "title": "A transfer learning-based ensemble learning model for electric vehicles lithium-ion battery capacity estimation using electrochemical impedance spectroscopy",
+          "date": "2024-07-09"
+        },
+        {
+          "id": "W4401854596",
+          "title": "Integrating ensemble learning and meta bagging techniques for temperature-specific State of Health prediction in Lithium-ion Batteries",
+          "date": "2024-08-23"
+        },
+        {
+          "id": "W4412610583",
+          "title": "Optimal Feature Extraction and State of Health Estimation for Incremental Capacity Curves Based on Bayesian Optimization",
+          "date": "2024-12-13"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "battery state of health estimation ensemble learning",
+        "lithium-ion battery SOH prediction random forest gradient boosting",
+        "capacity fade prediction tree-based machine learning battery cycle data",
+        "battery degradation estimation XGBoost cycle life",
+        "state of health estimation ensemble model capacity degradation"
+      ]
+    },
+    "target=joint|setting=fast-charging": {
+      "cell": {
+        "target": "joint",
+        "setting": "fast-charging"
+      },
+      "filled": false,
+      "fillDate": null,
+      "fillingPapers": [],
+      "laterPapersChecked": 20,
+      "queries": [
+        "joint state of charge and state of health estimation fast charging lithium-ion",
+        "multi-state estimation battery SOC SOH fast charge",
+        "dual estimation battery state of health fast charging degradation",
+        "simultaneous SOC SOH estimation lithium battery extreme fast charging",
+        "joint estimator battery health fast-charging aging Kalman filter"
+      ]
+    },
+    "method=gaussian-process|setting=grid-storage": {
+      "cell": {
+        "method": "gaussian-process",
+        "setting": "grid-storage"
+      },
+      "filled": true,
+      "fillDate": "2023-10-19",
+      "fillingPapers": [
+        {
+          "id": "W4387768334",
+          "title": "Diagnosis and prognosis of battery degradation through re-evaluation and Gaussian process regression of electrochemical model parameters",
+          "date": "2023-10-19"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "Gaussian process regression for battery state of health estimation in grid energy storage systems",
+        "GPR based SOH monitoring for stationary battery energy storage",
+        "machine learning state of health prediction for grid-scale lithium-ion batteries using Gaussian processes",
+        "Gaussian process models for battery degradation analysis in grid applications"
+      ]
+    },
+    "method=electrochemical|signal=partial-charge": {
+      "cell": {
+        "method": "electrochemical",
+        "signal": "partial-charge"
+      },
+      "filled": false,
+      "fillDate": null,
+      "fillingPapers": [],
+      "laterPapersChecked": 20,
+      "queries": [
+        "electrochemical model battery state of health partial charging",
+        "physics-based battery model SOH estimation partial charge curves",
+        "lithium-ion health monitoring electrochemical impedance partial data",
+        "internal state estimation battery partial charge electrochemical approach"
+      ]
+    },
+    "signal=cycle-data|setting=extreme-temp": {
+      "cell": {
+        "signal": "cycle-data",
+        "setting": "extreme-temp"
+      },
+      "filled": true,
+      "fillDate": "2023-03-09",
+      "fillingPapers": [
+        {
+          "id": "W4381389445",
+          "title": "State-of-Health Prediction and Reliability Analysis of Li-ion Battery",
+          "date": "2023-03-09"
+        },
+        {
+          "id": "W4362676645",
+          "title": "Development and Validation of Cycle and Calendar Aging Model for 144Ah NMC/Graphite Battery at Multi Temperatures, DODs, and C-Rates",
+          "date": "2023-04-11"
+        },
+        {
+          "id": "W4386201766",
+          "title": "A State of Health Estimation Technique based on a Temperature and Ah Throughput Dependency Model of the Capacity Fade",
+          "date": "2023-08-28"
+        },
+        {
+          "id": "W4387049465",
+          "title": "Experimental Study on High-Temperature Cycling Aging of Large-Capacity Lithium Iron Phosphate Batteries",
+          "date": "2023-09-01"
+        },
+        {
+          "id": "W4387783903",
+          "title": "Elucidating Failure Mechanisms in Li-ion Batteries Operating at 100 °C",
+          "date": "2023-10-01"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "lithium-ion battery capacity degradation under extreme temperature conditions",
+        "cycle aging analysis of batteries at low and high ambient temperatures",
+        "state of health estimation for electrochemical cells across thermal operating ranges",
+        "impact of temperature fluctuations on battery capacity fade modeling",
+        "thermal dependency of battery degradation mechanisms during cycling"
+      ]
+    },
+    "method=equivalent-circuit|setting=grid-storage": {
+      "cell": {
+        "method": "equivalent-circuit",
+        "setting": "grid-storage"
+      },
+      "filled": true,
+      "fillDate": "2023-03-25",
+      "fillingPapers": [
+        {
+          "id": "W4360966768",
+          "title": "Modelling Li-ion batteries using equivalent circuits for renewable energy applications",
+          "date": "2023-03-25"
+        },
+        {
+          "id": "W7171191426",
+          "title": "State-Space Refined Kalman Filter Model for Battery State-of-Health Estimation in Energy Storage Power Stations",
+          "date": "2023-07-29"
+        },
+        {
+          "id": "W4401246958",
+          "title": "Negative Resistor-Based Equivalent Circuit Model of Lithium-Ion Battery Energy Storage System for Grid Inertia Support",
+          "date": "2024-08-02"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "equivalent circuit model battery state of health estimation grid storage",
+        "SOH estimation for grid-scale battery systems using ECM",
+        "parameter identification of equivalent circuit models for stationary energy storage health monitoring",
+        "battery state of health diagnostics in grid energy storage via equivalent circuit modeling"
+      ]
+    }
+  }
+}

@@ -1,0 +1,11 @@
+rank,cell,labels,p_open,verdict,studied_at_cutoff,detector_score,filled,fill_date,days_to_fill,expected,closing_papers
+1,signal=ica-dva|target=rul,Incremental capacity or differential voltage × Remaining useful life,,,0,,1,2023-01-13,12,,
+2,signal=temperature|setting=second-life,Temperature × Second-life batteries,,,0,,1,2023-11-01,304,,
+3,method=kalman-observer|signal=impedance,Kalman filter or observer × Impedance spectroscopy,,,0,,1,2023-02-06,36,,
+4,method=ensemble-tree|signal=cycle-data,Ensemble or tree-based × Capacity fade or cycle data,,,0,,1,2024-06-03,519,,
+5,target=joint|setting=fast-charging,Joint or multi-state estimation (state of charge and state of health) × Fast charging,,,0,,0,,,,
+6,method=transfer-learning|target=joint,Transfer learning × Joint or multi-state estimation (state of charge and state of health),,,0,,1,2023-07-10,190,,
+7,method=gaussian-process|setting=grid-storage,Gaussian process regression × Grid energy storage,,,0,,1,2023-10-19,291,,
+8,method=electrochemical|signal=partial-charge,Electrochemical model × Partial charging data,,,0,,0,,,,
+9,signal=cycle-data|setting=extreme-temp,Capacity fade or cycle data × Low or high temperature operation,,,0,,1,2023-03-09,67,,
+10,method=equivalent-circuit|setting=grid-storage,Equivalent circuit model × Grid energy storage,,,0,,1,2023-03-25,83,,

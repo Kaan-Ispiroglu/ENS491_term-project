@@ -1,0 +1,399 @@
+{
+  "episode": "battery-state-of-health-fine",
+  "variant": "standard",
+  "topic": "battery state of health estimation",
+  "cutoff": "2023-01-01",
+  "horizonEnd": "2025-01-01",
+  "horizonMonths": 24,
+  "censored": false,
+  "leakageModel": null,
+  "baselineModels": {},
+  "mapPapers": 742,
+  "methods": {
+    "pipeline": {
+      "metrics": {
+        "k": 5,
+        "n_predictions": 2,
+        "hit_at_k": 1.0,
+        "precision_at_k": 0.4,
+        "hit_at_k_novel": 1.0,
+        "precision_at_k_novel": 0.2,
+        "n_filled_top_k": 2,
+        "ttf_days": [
+          190.0,
+          281.0
+        ],
+        "median_ttf_days": 235.5,
+        "n_calibrated": 2,
+        "calibration": [
+          [
+            0.3246059082599452,
+            0,
+            "method=transfer-learning|target=joint"
+          ],
+          [
+            0.03,
+            0,
+            "method=transfer-learning|signal=impedance"
+          ]
+        ],
+        "brier": 0.05313449783863197,
+        "ece": 0.1773029541299726,
+        "reliability": {
+          "centers": [
+            0.05,
+            0.15,
+            0.25,
+            0.35,
+            0.45,
+            0.55,
+            0.65,
+            0.75,
+            0.85,
+            0.95
+          ],
+          "observed": [
+            0.0,
+            null,
+            null,
+            0.0,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "counts": [
+            1,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "predictions": [
+        {
+          "rank": 1,
+          "key": "method=transfer-learning|target=joint",
+          "cell": {
+            "method": "transfer-learning",
+            "target": "joint"
+          },
+          "labels": "Transfer learning × Joint or multi-state estimation (state of charge and state of health)",
+          "pOpen": 0.3246059082599452,
+          "verdict": "partial",
+          "detectorScore": 1.0,
+          "studiedAtT": false,
+          "expected": 7.645945945945946,
+          "closingPapers": null,
+          "filled": true,
+          "fillDate": "2023-07-10"
+        },
+        {
+          "rank": 2,
+          "key": "method=transfer-learning|signal=impedance",
+          "cell": {
+            "method": "transfer-learning",
+            "signal": "impedance"
+          },
+          "labels": "Transfer learning × Impedance spectroscopy",
+          "pOpen": 0.03,
+          "verdict": "closed",
+          "detectorScore": 0.44566040898524295,
+          "studiedAtT": true,
+          "expected": 2.8758169934640523,
+          "closingPapers": 1,
+          "filled": true,
+          "fillDate": "2023-10-09"
+        }
+      ]
+    },
+    "ablation:no-prior-work": {
+      "metrics": {
+        "k": 5,
+        "n_predictions": 2,
+        "hit_at_k": 1.0,
+        "precision_at_k": 0.4,
+        "hit_at_k_novel": 1.0,
+        "precision_at_k_novel": 0.2,
+        "n_filled_top_k": 2,
+        "ttf_days": [
+          190.0,
+          281.0
+        ],
+        "median_ttf_days": 235.5,
+        "n_calibrated": 2,
+        "calibration": [
+          [
+            0.5,
+            0,
+            "method=transfer-learning|target=joint"
+          ],
+          [
+            0.5,
+            0,
+            "method=transfer-learning|signal=impedance"
+          ]
+        ],
+        "brier": 0.25,
+        "ece": 0.5,
+        "reliability": {
+          "centers": [
+            0.05,
+            0.15,
+            0.25,
+            0.35,
+            0.45,
+            0.55,
+            0.65,
+            0.75,
+            0.85,
+            0.95
+          ],
+          "observed": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            0.0,
+            null,
+            null,
+            null,
+            null
+          ],
+          "counts": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            2,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "predictions": [
+        {
+          "rank": 1,
+          "key": "method=transfer-learning|target=joint",
+          "cell": {
+            "method": "transfer-learning",
+            "target": "joint"
+          },
+          "labels": "Transfer learning × Joint or multi-state estimation (state of charge and state of health)",
+          "pOpen": 0.5,
+          "verdict": "partial",
+          "detectorScore": 1.0,
+          "studiedAtT": false,
+          "expected": 7.645945945945946,
+          "closingPapers": null,
+          "filled": true,
+          "fillDate": "2023-07-10"
+        },
+        {
+          "rank": 2,
+          "key": "method=transfer-learning|signal=impedance",
+          "cell": {
+            "method": "transfer-learning",
+            "signal": "impedance"
+          },
+          "labels": "Transfer learning × Impedance spectroscopy",
+          "pOpen": 0.5,
+          "verdict": "closed",
+          "detectorScore": 0.44566040898524295,
+          "studiedAtT": true,
+          "expected": 2.8758169934640523,
+          "closingPapers": 1,
+          "filled": true,
+          "fillDate": "2023-10-09"
+        }
+      ]
+    },
+    "baseline:linkpred": {
+      "metrics": {
+        "k": 5,
+        "n_predictions": 10,
+        "hit_at_k": 1.0,
+        "precision_at_k": 0.8,
+        "hit_at_k_novel": 1.0,
+        "precision_at_k_novel": 0.8,
+        "n_filled_top_k": 4,
+        "ttf_days": [
+          12.0,
+          304.0,
+          36.0,
+          519.0
+        ],
+        "median_ttf_days": 170.0,
+        "n_calibrated": 0,
+        "calibration": [],
+        "brier": null,
+        "ece": null,
+        "reliability": null
+      },
+      "predictions": [
+        {
+          "rank": 1,
+          "key": "signal=ica-dva|target=rul",
+          "cell": {
+            "signal": "ica-dva",
+            "target": "rul"
+          },
+          "labels": "Incremental capacity or differential voltage × Remaining useful life",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2023-01-13"
+        },
+        {
+          "rank": 2,
+          "key": "signal=temperature|setting=second-life",
+          "cell": {
+            "signal": "temperature",
+            "setting": "second-life"
+          },
+          "labels": "Temperature × Second-life batteries",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2023-11-01"
+        },
+        {
+          "rank": 3,
+          "key": "method=kalman-observer|signal=impedance",
+          "cell": {
+            "method": "kalman-observer",
+            "signal": "impedance"
+          },
+          "labels": "Kalman filter or observer × Impedance spectroscopy",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2023-02-06"
+        },
+        {
+          "rank": 4,
+          "key": "method=ensemble-tree|signal=cycle-data",
+          "cell": {
+            "method": "ensemble-tree",
+            "signal": "cycle-data"
+          },
+          "labels": "Ensemble or tree-based × Capacity fade or cycle data",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2024-06-03"
+        },
+        {
+          "rank": 5,
+          "key": "target=joint|setting=fast-charging",
+          "cell": {
+            "target": "joint",
+            "setting": "fast-charging"
+          },
+          "labels": "Joint or multi-state estimation (state of charge and state of health) × Fast charging",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": false,
+          "fillDate": null
+        },
+        {
+          "rank": 6,
+          "key": "method=transfer-learning|target=joint",
+          "cell": {
+            "method": "transfer-learning",
+            "target": "joint"
+          },
+          "labels": "Transfer learning × Joint or multi-state estimation (state of charge and state of health)",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2023-07-10"
+        },
+        {
+          "rank": 7,
+          "key": "method=gaussian-process|setting=grid-storage",
+          "cell": {
+            "method": "gaussian-process",
+            "setting": "grid-storage"
+          },
+          "labels": "Gaussian process regression × Grid energy storage",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2023-10-19"
+        },
+        {
+          "rank": 8,
+          "key": "method=electrochemical|signal=partial-charge",
+          "cell": {
+            "method": "electrochemical",
+            "signal": "partial-charge"
+          },
+          "labels": "Electrochemical model × Partial charging data",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": false,
+          "fillDate": null
+        },
+        {
+          "rank": 9,
+          "key": "signal=cycle-data|setting=extreme-temp",
+          "cell": {
+            "signal": "cycle-data",
+            "setting": "extreme-temp"
+          },
+          "labels": "Capacity fade or cycle data × Low or high temperature operation",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2023-03-09"
+        },
+        {
+          "rank": 10,
+          "key": "method=equivalent-circuit|setting=grid-storage",
+          "cell": {
+            "method": "equivalent-circuit",
+            "setting": "grid-storage"
+          },
+          "labels": "Equivalent circuit model × Grid energy storage",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2023-03-25"
+        }
+      ]
+    }
+  }
+}

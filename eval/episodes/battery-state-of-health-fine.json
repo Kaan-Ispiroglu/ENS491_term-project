@@ -1,0 +1,141 @@
+{
+  "name": "battery-state-of-health-fine",
+  "description": "Battery state of health with the 2026-12-19 map's dimensions (9 x 7 x 4 x 6). Literature frozen at 2023-01-01.",
+  "topic": "battery state of health estimation",
+  "goal": "Find unstudied combinations of estimation method, input signal, estimation target and setting.",
+  "window": [
+    2018,
+    2022
+  ],
+  "cutoff": "2023-01-01",
+  "dims": [
+    {
+      "id": "method",
+      "name": "Estimation method",
+      "values": [
+        {
+          "id": "neural-network",
+          "label": "Neural network"
+        },
+        {
+          "id": "gaussian-process",
+          "label": "Gaussian process regression"
+        },
+        {
+          "id": "support-vector",
+          "label": "Support vector regression"
+        },
+        {
+          "id": "kalman-observer",
+          "label": "Kalman filter or observer"
+        },
+        {
+          "id": "equivalent-circuit",
+          "label": "Equivalent circuit model"
+        },
+        {
+          "id": "electrochemical",
+          "label": "Electrochemical model"
+        },
+        {
+          "id": "hybrid-physics",
+          "label": "Hybrid physics-informed"
+        },
+        {
+          "id": "ensemble-tree",
+          "label": "Ensemble or tree-based"
+        },
+        {
+          "id": "transfer-learning",
+          "label": "Transfer learning"
+        }
+      ]
+    },
+    {
+      "id": "signal",
+      "name": "Input signal",
+      "values": [
+        {
+          "id": "voltage-curve",
+          "label": "Charging voltage curve"
+        },
+        {
+          "id": "ica-dva",
+          "label": "Incremental capacity or differential voltage"
+        },
+        {
+          "id": "impedance",
+          "label": "Impedance spectroscopy"
+        },
+        {
+          "id": "internal-resistance",
+          "label": "Internal resistance"
+        },
+        {
+          "id": "temperature",
+          "label": "Temperature"
+        },
+        {
+          "id": "partial-charge",
+          "label": "Partial charging data"
+        },
+        {
+          "id": "cycle-data",
+          "label": "Capacity fade or cycle data"
+        }
+      ]
+    },
+    {
+      "id": "target",
+      "name": "Estimation target",
+      "values": [
+        {
+          "id": "soh",
+          "label": "State of health or capacity"
+        },
+        {
+          "id": "rul",
+          "label": "Remaining useful life"
+        },
+        {
+          "id": "joint",
+          "label": "Joint or multi-state estimation (state of charge and state of health)"
+        },
+        {
+          "id": "knee-life",
+          "label": "Knee point or cycle life"
+        }
+      ]
+    },
+    {
+      "id": "setting",
+      "name": "Setting",
+      "values": [
+        {
+          "id": "lab-cycling",
+          "label": "Laboratory cell cycling"
+        },
+        {
+          "id": "ev-field",
+          "label": "Electric vehicle field data"
+        },
+        {
+          "id": "grid-storage",
+          "label": "Grid energy storage"
+        },
+        {
+          "id": "fast-charging",
+          "label": "Fast charging"
+        },
+        {
+          "id": "second-life",
+          "label": "Second-life batteries"
+        },
+        {
+          "id": "extreme-temp",
+          "label": "Low or high temperature operation"
+        }
+      ]
+    }
+  ]
+}

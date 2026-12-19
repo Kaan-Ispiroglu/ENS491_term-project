@@ -1,0 +1,3 @@
+rank,cell,labels,p_open,verdict,studied_at_cutoff,detector_score,filled,fill_date,days_to_fill,expected,closing_papers
+1,method=transfer-learning|target=joint,Transfer learning × Joint or multi-state estimation (state of charge and state of health),0.3246,partial,0,1.0,1,2023-07-10,190,7.6459,
+2,method=transfer-learning|signal=impedance,Transfer learning × Impedance spectroscopy,0.03,closed,1,0.4457,1,2023-10-09,281,2.8758,1

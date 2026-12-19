@@ -11,7 +11,7 @@ Branch: `feature/supervisor-feedback` (from `redesign/gap-cartography`).
 | E2 gold set | 100 papers, two annotators | Cut to 50 (A, Ömer) + 30 shared (B, Dilay) for the draft, adjudicator Kaan; files and plan-B extractions ready; annotation in progress (B due 2026-12-20 14:00) |
 | E1 coverage | Coverage estimate and citation recall on the large map | Done on `battery-soh-draft`: 68% of the 57 most cited papers, at most about 45% of relevant papers with an abstract, citation recall 81% |
 | E4 sensitivity | Prior-work check sensitivity, n = 30 | Done 2026-12-19 on `battery-soh-draft`: s = 0.875, Wilson 95% [0.64, 0.97] (14 of 16 cells closed, strata 1 and 2–3 pooled); all 30 cells: 28 closed, 2 partial, 0 open |
-| E5 backtest | Large map, baselines and ablations | Shortened run done 2026-12-19 (battery episode, pipeline + legacy, plain, link prediction + no-prior-work): pipeline 0 predictions; link prediction P@5 1.00. Citation-sampling and LLM-opinion ablations not run |
+| E5 backtest | Large map, baselines and ablations | Two shortened runs, battery topic, cutoff 2023-01-01. Backtest 1 (coarse dimensions, 148 papers on the map): pipeline 0 predictions. Backtest 2 (large map's dimensions, 742 papers): pipeline 2 predictions, P@5 0.40, Brier 0.053 vs 0.250 without the prior-work check; link prediction P@5 0.80. Citation-sampling and LLM-opinion ablations not run |
 | Large map | Battery state-of-health, ~1,200 papers, finer dimensions | Built 2026-12-19 locally (958 papers on the map, 26.6 min, $0.17 OpenAlex); dimensions redefined, see below |
 | Supervisor feedback 1: read the important papers in full | Full text for the most cited papers and for papers that close a gap | Done behind `FULL_TEXT`: fetched during the build, used by paper reading, by the prior-work check (partly-closing papers) and by the limitation detector; offline tests; live counts pending |
 | Supervisor feedback 2: gaps without dimensions | Recurring limitations, conflicting findings | Code done, behind flags, offline tests; live numbers pending |
@@ -207,7 +207,7 @@ The test samples combinations that the map shows as already studied (populated c
 
 **Note.** Sensitivity is high. Specificity, that is how often the check wrongly closes a gap that is really open, was not measured; it will be measured for the Final Report. The 8 of 8 recurring limitations that were closed on the same map are a warning in this respect.
 
-## E5: backtest, shortened (2026-12-19)
+## E5: backtest 1, coarse dimensions (2026-12-19)
 
 Command: `python -m eval.backtest run eval/episodes/battery-state-of-health.json --horizon-months 24 --baselines legacy,plain,linkpred --ablations no-prior-work`, `main` at `8d2df7d`, OpenAlex on a second key ($0.228; dry-run bound $0.53 at measured prices). Literature frozen at 2023-01-01, outcomes read to 2025-01-01 (not censored). Files: `eval/results/battery-state-of-health/`. The episode uses its own three coarse dimensions (estimation method, battery chemistry, input signal; window 2012–2022), not the 2026-12-19 map's.
 
@@ -226,6 +226,30 @@ Command: `python -m eval.backtest run eval/episodes/battery-state-of-health.json
 **What the baselines show.** Simple link prediction names five combinations that were all studied within two years (median 166 days); the legacy pipeline's hits were already studied at the cutoff (novel 0). The backtest counts a prediction as correct when the combination is filled later, which rewards predicting the next obvious combination; ResearchLens's thresholds are built to avoid exactly those. Both points belong in the report: the pipeline was not tested on a map large enough to make predictions, and the success criterion favours link prediction.
 
 **For the Final Report:** run the episode with a larger frozen map (`TARGET_PAPERS` about 1,200 and the episode's dimensions checked for fill), add the citation-sampling and LLM-opinion ablations, and measure Brier/ECE once there are pipeline predictions.
+
+## E5: backtest 2, the large map's dimensions (2026-12-20)
+
+Command: `TARGET_PAPERS=1200 python -m eval.backtest run eval/episodes/battery-state-of-health-fine.json --horizon-months 24 --baselines linkpred --ablations no-prior-work`, `main` at `8d2df7d`. Same topic and cutoff as backtest 1 (literature frozen at 2023-01-01, outcomes read to 2025-01-01, not censored), but with the 2026-12-19 map's dimensions (9 × 7 × 4 × 6), window 2018–2022 and a larger harvest. The plain and legacy baselines were run in backtest 1 only. OpenAlex: $0.176 (second key; dry-run bound $0.79). Files: `eval/results/battery-state-of-health-fine/`.
+
+| Method | Predictions | Hit@5 | P@5 | Hit@5 (novel) | P@5 (novel) | Median days to fill | Brier | ECE |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| ResearchLens pipeline | 2 | 1.00 | 0.40 | 1.00 | 0.20 | 236 | **0.053** | 0.18 |
+| Ablation: no prior-work check | 2 | 1.00 | 0.40 | 1.00 | 0.20 | 236 | 0.250 | 0.50 |
+| Baseline: link prediction | 10 | 1.00 | 0.80 | 1.00 | 0.80 | 170 | – | – |
+
+P@5 counts the top 5 predictions; with only 2 pipeline predictions the maximum is 0.40.
+
+The two pipeline predictions:
+
+| Combination (at the cutoff) | Verdict | P(open) | Studied before the cutoff | Filled after |
+| --- | --- | --- | --- | --- |
+| Transfer learning × Joint or multi-state estimation | partly open | 0.32 | no | yes, 190 days (2023-07-10) |
+| Transfer learning × Impedance spectroscopy | already studied (1 closing paper) | 0.03 | yes | yes, 281 days |
+
+**Reading.**
+- With a larger frozen map (742 papers on the map at the cutoff, against 148 in backtest 1) the pipeline makes predictions. Both combinations were studied within two years.
+- The prior-work check found the paper published before the cutoff and gave the second combination P(open) 0.03; the first got 0.32 and was filled later. Removing the check (P(open) = 1 minus the prior for both) raises the Brier score from 0.053 to 0.250 and the ECE from 0.18 to 0.50. On these 2 predictions the check makes the likelihood clearly better; 2 predictions are far too few for a calibration claim.
+- Link prediction again has the higher P@5 (0.80); the remarks on the success criterion under backtest 1 apply here too.
 
 ## Resource use per map (sustainability; functional unit: one built map)
 
