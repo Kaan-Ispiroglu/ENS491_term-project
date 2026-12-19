@@ -1,0 +1,6 @@
+rank,cell,labels,p_open,verdict,studied_at_cutoff,detector_score,filled,fill_date,days_to_fill,expected,closing_papers
+1,method=neural-network|signal=partial-charge,Neural network × Partial charging data,,,1,,1,2023-01-06,5,,
+2,method=kalman-filter|signal=temperature,Kalman filter × Temperature,,,1,,1,2023-02-24,54,,
+3,method=equivalent-circuit|signal=voltage-curve,Equivalent circuit model × Charging voltage curve,,,1,,0,,,,
+4,method=neural-network|signal=incremental-capacity,Neural network × Incremental capacity,,,1,,1,2023-02-08,38,,
+5,method=electrochemical|signal=impedance,Electrochemical model × Impedance spectroscopy,,,1,,1,2023-07-22,202,,

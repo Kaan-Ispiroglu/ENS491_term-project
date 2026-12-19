@@ -289,6 +289,503 @@
         "\"Li‑ion battery\" AND \"incremental capacity method\" AND \"electrochemical modeling\"",
         "\"state of health\" AND \"electrochemical simulation\" AND \"incremental capacity technique\""
       ]
+    },
+    "method=equivalent-circuit|signal=voltage-curve": {
+      "cell": {
+        "method": "equivalent-circuit",
+        "signal": "voltage-curve"
+      },
+      "filled": false,
+      "fillDate": null,
+      "fillingPapers": [],
+      "laterPapersChecked": 20,
+      "queries": [
+        "equivalent circuit model charging voltage curve state of health",
+        "battery health estimation using voltage charging profile and ECM",
+        "SOH estimation battery charging voltage transient equivalent circuit",
+        "lithium ion battery state of health constant current charging voltage curve model"
+      ]
+    },
+    "method=neural-network|signal=partial-charge": {
+      "cell": {
+        "method": "neural-network",
+        "signal": "partial-charge"
+      },
+      "filled": true,
+      "fillDate": "2023-01-06",
+      "fillingPapers": [
+        {
+          "id": "W4313889703",
+          "title": "Capacity Estimation of Lithium-Ion Batteries Based on Multiple Small Voltage Sections and BP Neural Networks",
+          "date": "2023-01-06"
+        },
+        {
+          "id": "W4318499316",
+          "title": "Online State of Health Estimation of Lithium-Ion Batteries Based on Charging Process and Long Short-Term Memory Recurrent Neural Network",
+          "date": "2023-01-30"
+        },
+        {
+          "id": "W4376106476",
+          "title": "Estimation of state of health based on charging characteristics and back-propagation neural networks with improved atom search optimization algorithm",
+          "date": "2023-04-01"
+        },
+        {
+          "id": "W4376607736",
+          "title": "A Data-Driven State-of-Health Estimation Model for Lithium-Ion Batteries Using Referenced-Based Charging Time",
+          "date": "2023-05-15"
+        },
+        {
+          "id": "W4380885400",
+          "title": "Generalized State of Health Estimation Approach based on Neural Networks for Various Lithium-Ion Battery Chemistries",
+          "date": "2023-06-16"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "neural network battery state of health estimation partial charging",
+        "deep learning SOH prediction using incomplete charge cycles",
+        "data-driven battery health monitoring with partial voltage curves",
+        "recurrent neural networks for battery capacity estimation from partial charging data"
+      ]
+    },
+    "method=neural-network|signal=incremental-capacity": {
+      "cell": {
+        "method": "neural-network",
+        "signal": "incremental-capacity"
+      },
+      "filled": true,
+      "fillDate": "2023-02-08",
+      "fillingPapers": [
+        {
+          "id": "W4319786180",
+          "title": "Lithium-Ion Battery State of Health Estimation with Multi-Feature Collaborative Analysis and Deep Learning Method",
+          "date": "2023-02-08"
+        },
+        {
+          "id": "W4376106476",
+          "title": "Estimation of state of health based on charging characteristics and back-propagation neural networks with improved atom search optimization algorithm",
+          "date": "2023-04-01"
+        },
+        {
+          "id": "W4388702676",
+          "title": "Prediction of Lithium Battery Health State Based on Temperature Rate of Change and Incremental Capacity Change",
+          "date": "2023-11-14"
+        },
+        {
+          "id": "W4401922058",
+          "title": "A Joint Estimation Method of SOC and SOH for Lithium-ion Battery Considering Cyber-Attacks Based on GA-BP",
+          "date": "2024-01-01"
+        },
+        {
+          "id": "W4391685941",
+          "title": "State of health estimation of LIB based on discharge section with multi-model combined",
+          "date": "2024-02-01"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "neural network based battery state of health estimation using incremental capacity analysis",
+        "deep learning for lithium-ion battery SOH prediction via incremental capacity curves",
+        "incremental capacity feature extraction for neural network battery health monitoring",
+        "data-driven battery SOH estimation integrating incremental capacity and artificial neural networks"
+      ]
+    },
+    "method=kalman-filter|signal=temperature": {
+      "cell": {
+        "method": "kalman-filter",
+        "signal": "temperature"
+      },
+      "filled": true,
+      "fillDate": "2023-02-24",
+      "fillingPapers": [
+        {
+          "id": "W4321764196",
+          "title": "State of charge estimation of ternary lithium-ion batteries at variable ambient temperatures",
+          "date": "2023-02-24"
+        },
+        {
+          "id": "W4324366831",
+          "title": "Certain investigation and implementation of Coulomb counting based unscented Kalman filter for state of charge estimation of lithium-ion batteries used in electric vehicle application",
+          "date": "2023-03-15"
+        },
+        {
+          "id": "W4365142636",
+          "title": "State of Charge and State of Health Estimation of Lithium-Ion Battery Packs With Inconsistent Internal Parameters Using Dual Extended Kalman Filter",
+          "date": "2023-04-27"
+        },
+        {
+          "id": "W7171191426",
+          "title": "State-Space Refined Kalman Filter Model for Battery State-of-Health Estimation in Energy Storage Power Stations",
+          "date": "2023-07-29"
+        },
+        {
+          "id": "W4388841576",
+          "title": "An extended Kalman-Bucy filter for state of charge estimation of 2-RC network modelled Li-ion battery",
+          "date": "2023-11-20"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "Kalman filter battery state of health estimation temperature",
+        "SOH estimation lithium-ion battery extended Kalman filter thermal effects",
+        "battery capacity fade estimation Kalman filter temperature compensation",
+        "state of health observer lithium-ion cell temperature-dependent model",
+        "adaptive Kalman filter battery aging estimation ambient temperature"
+      ]
+    },
+    "method=electrochemical|signal=impedance": {
+      "cell": {
+        "method": "electrochemical",
+        "signal": "impedance"
+      },
+      "filled": true,
+      "fillDate": "2023-07-22",
+      "fillingPapers": [
+        {
+          "id": "W4385245185",
+          "title": "A multi-step parameter identification of a physico-chemical lithium-ion battery model with electrochemical impedance data",
+          "date": "2023-07-22"
+        },
+        {
+          "id": "W4386854202",
+          "title": "(Invited) Parameter Identification and Degradation Estimation of Li-Ion Batteries: Physics-Based Model and EIS Experimental Coupling",
+          "date": "2023-08-28"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "electrochemical model battery state of health impedance spectroscopy",
+        "physics-based model lithium-ion aging EIS parameter identification",
+        "battery SOH estimation pseudo-two-dimensional model electrochemical impedance",
+        "P2D model impedance-based health diagnosis lithium-ion cell",
+        "equivalent circuit electrochemical impedance spectroscopy capacity fade estimation"
+      ]
+    },
+    "method=gaussian-process|chemistry=sodium-ion": {
+      "cell": {
+        "method": "gaussian-process",
+        "chemistry": "sodium-ion"
+      },
+      "filled": false,
+      "fillDate": null,
+      "fillingPapers": [],
+      "laterPapersChecked": 20,
+      "queries": [
+        "Gaussian process regression sodium-ion battery state of health",
+        "SOH estimation sodium-ion cells Gaussian process",
+        "machine learning state of health Na-ion battery",
+        "Gaussian process machine learning sodium ion battery capacity estimation"
+      ]
+    },
+    "chemistry=sodium-ion|signal=partial-charge": {
+      "cell": {
+        "chemistry": "sodium-ion",
+        "signal": "partial-charge"
+      },
+      "filled": false,
+      "fillDate": null,
+      "fillingPapers": [],
+      "laterPapersChecked": 20,
+      "queries": [
+        "sodium-ion battery state of health estimation partial charging cycles",
+        "SOH monitoring Na-ion cells using incomplete charge profiles",
+        "data-driven state of health prediction sodium-ion batteries partial data",
+        "electrochemical impedance spectroscopy sodium-ion SOH partial charging",
+        "capacity fade estimation sodium-ion batteries limited charging data"
+      ]
+    },
+    "chemistry=sodium-ion|signal=incremental-capacity": {
+      "cell": {
+        "chemistry": "sodium-ion",
+        "signal": "incremental-capacity"
+      },
+      "filled": true,
+      "fillDate": "2024-11-22",
+      "fillingPapers": [
+        {
+          "id": "W4405591628",
+          "title": "Analysis of Commercial Na-Ion 18650 Cell Performance: Cell-to-Cell Variation and Long-Term Cycling",
+          "date": "2024-11-22"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "sodium-ion battery state of health estimation incremental capacity analysis",
+        "incremental capacity differential voltage SOH monitoring Na-ion cells",
+        "degradation diagnosis of sodium-ion batteries using incremental capacity curves",
+        "state of health prediction for sodium-ion chemistry via incremental capacity features"
+      ]
+    },
+    "method=support-vector|chemistry=sodium-ion": {
+      "cell": {
+        "method": "support-vector",
+        "chemistry": "sodium-ion"
+      },
+      "filled": false,
+      "fillDate": null,
+      "fillingPapers": [],
+      "laterPapersChecked": 20,
+      "queries": [
+        "support vector regression battery state of health estimation",
+        "SVR sodium-ion battery SOH prediction",
+        "sodium-ion battery capacity degradation machine learning SVM",
+        "state of health estimation Na-ion cell support vector machine",
+        "kernel regression sodium ion battery health monitoring"
+      ]
+    },
+    "chemistry=sodium-ion|signal=temperature": {
+      "cell": {
+        "chemistry": "sodium-ion",
+        "signal": "temperature"
+      },
+      "filled": true,
+      "fillDate": "2024-02-02",
+      "fillingPapers": [
+        {
+          "id": "W4390829146",
+          "title": "A compatibility study of protective coatings for temperature sensor integration into sodium-ion battery cells",
+          "date": "2024-02-02"
+        },
+        {
+          "id": "W4401042214",
+          "title": "Scaling from cell to system: Comparing Lithium-ion and Sodium-ion technologies regarding inhomogeneous resistance and temperature in parallel configuration by sensitivity factors",
+          "date": "2024-07-27"
+        },
+        {
+          "id": "W4403603272",
+          "title": "Research on the Electrochemical Impedance Spectroscopy Evolution of Sodium-Ion Batteries in Different States",
+          "date": "2024-10-20"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "sodium-ion battery state of health estimation temperature",
+        "Na-ion battery SOH prediction thermal effects",
+        "sodium-ion capacity fade estimation temperature-dependent model",
+        "SIB aging diagnosis ambient temperature data-driven SOH"
+      ]
+    },
+    "method=kalman-filter|chemistry=sodium-ion": {
+      "cell": {
+        "method": "kalman-filter",
+        "chemistry": "sodium-ion"
+      },
+      "filled": true,
+      "fillDate": "2025-01-01",
+      "fillingPapers": [
+        {
+          "id": "W7236923202",
+          "title": "Sodium Ion Battery Management System using Active Balancing and an Extended Kalman Filter for SOC estimation",
+          "date": "2025-01-01"
+        },
+        {
+          "id": "W4416058125",
+          "title": "SOC estimation of sodium-ion batteries based on EKF",
+          "date": "2025-01-01"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "sodium-ion battery state of health estimation using extended Kalman filter",
+        "SOH estimation for Na-ion cells via adaptive Kalman filtering",
+        "state of health monitoring of sodium-ion batteries with Kalman filter algorithms",
+        "Kalman filter based capacity estimation for sodium-ion energy storage systems"
+      ]
+    },
+    "chemistry=sodium-ion|signal=impedance": {
+      "cell": {
+        "chemistry": "sodium-ion",
+        "signal": "impedance"
+      },
+      "filled": true,
+      "fillDate": "2024-01-01",
+      "fillingPapers": [
+        {
+          "id": "W4405541662",
+          "title": "EXPERIMENTAL COMPARISON OF THE CHARACTERISTICS OF COMMERCIAL SODIUM-ION CELLS",
+          "date": "2024-01-01"
+        },
+        {
+          "id": "W4398768079",
+          "title": "Useful Quantities and Diagram Types for Diagnosis and Monitoring of Electrochemical Energy Converters Using Impedance Spectroscopy: State of the Art, Review and Outlook",
+          "date": "2024-05-24"
+        },
+        {
+          "id": "W4403603272",
+          "title": "Research on the Electrochemical Impedance Spectroscopy Evolution of Sodium-Ion Batteries in Different States",
+          "date": "2024-10-20"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "sodium-ion battery state of health electrochemical impedance spectroscopy",
+        "Na-ion battery SOH estimation EIS",
+        "impedance spectroscopy based degradation diagnostics for sodium-ion cells",
+        "state of health monitoring of sodium-ion batteries using AC impedance"
+      ]
+    },
+    "method=electrochemical|chemistry=sodium-ion": {
+      "cell": {
+        "method": "electrochemical",
+        "chemistry": "sodium-ion"
+      },
+      "filled": true,
+      "fillDate": "2023-02-23",
+      "fillingPapers": [
+        {
+          "id": "W4321598397",
+          "title": "Electrochemical Impedance Spectroscopy for Electrode Process Evaluation: Lithium Titanium Phosphate in Concentrated Aqueous Electrolyte",
+          "date": "2023-02-23"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "Sodium-ion battery state of health electrochemical model",
+        "Na-ion SOH estimation physics-based model",
+        "Electrochemical impedance spectroscopy sodium battery degradation",
+        "Sodium-ion battery internal state estimation equivalent circuit"
+      ]
+    },
+    "method=electrochemical|signal=partial-charge": {
+      "cell": {
+        "method": "electrochemical",
+        "signal": "partial-charge"
+      },
+      "filled": false,
+      "fillDate": null,
+      "fillingPapers": [],
+      "laterPapersChecked": 20,
+      "queries": [
+        "electrochemical model partial charging state of health estimation",
+        "physics based battery model partial charge curve soh",
+        "lithium ion battery state of health partial discharge charging data electrochemical impedance",
+        "online soh estimation partial charging electrochemical model"
+      ]
+    },
+    "method=support-vector|signal=temperature": {
+      "cell": {
+        "method": "support-vector",
+        "signal": "temperature"
+      },
+      "filled": true,
+      "fillDate": "2023-01-09",
+      "fillingPapers": [
+        {
+          "id": "W4319841718",
+          "title": "The evaluation of battery pack SOH based on Monte Carlo simulation and support vector machine algorithm",
+          "date": "2023-01-09"
+        },
+        {
+          "id": "W4386104269",
+          "title": "Machine learning and impedance spectroscopy for battery state of charge evaluation",
+          "date": "2023-06-28"
+        },
+        {
+          "id": "W4386954863",
+          "title": "Sensitivity Analysis of Support Vector Regression-Based Incremental Capacity Analysis for Battery State of Health Estimations",
+          "date": "2023-08-16"
+        },
+        {
+          "id": "W4391342208",
+          "title": "Data Acquisition of Battery Variables and Estimation of Battery State of Health",
+          "date": "2023-11-03"
+        },
+        {
+          "id": "W4390468717",
+          "title": "State of Health Estimation Procedure for Lithium-Ion Batteries Using Partial Discharge Data and Support Vector Regression",
+          "date": "2023-12-30"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "support vector regression battery state of health temperature",
+        "SVR lithium-ion battery SOH estimation temperature compensation",
+        "support vector machine capacity degradation prediction battery thermal effects",
+        "kernel regression battery aging estimation ambient temperature",
+        "SVR battery health prognostics temperature-dependent data-driven model"
+      ]
+    },
+    "method=kalman-filter|signal=partial-charge": {
+      "cell": {
+        "method": "kalman-filter",
+        "signal": "partial-charge"
+      },
+      "filled": true,
+      "fillDate": "2023-07-29",
+      "fillingPapers": [
+        {
+          "id": "W7171191426",
+          "title": "State-Space Refined Kalman Filter Model for Battery State-of-Health Estimation in Energy Storage Power Stations",
+          "date": "2023-07-29"
+        },
+        {
+          "id": "W4390843736",
+          "title": "A data-fusion-model method for state of health estimation of Li-ion battery packs based on partial charging curve",
+          "date": "2024-01-13"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "battery state of health estimation using Kalman filter with partial charging cycles",
+        "partial charge data based SOH estimation via extended Kalman filter",
+        "Kalman filter battery health monitoring using incomplete charging profiles",
+        "state of health prediction for lithium-ion batteries using partial charge segments and Kalman filtering"
+      ]
+    },
+    "method=gaussian-process|chemistry=nmc": {
+      "cell": {
+        "method": "gaussian-process",
+        "chemistry": "nmc"
+      },
+      "filled": true,
+      "fillDate": "2023-05-01",
+      "fillingPapers": [
+        {
+          "id": "W4382204363",
+          "title": "State-of-health prediction of Li-ion NMC Batteries Using Kalman Filter and Gaussian Process Regression",
+          "date": "2023-05-01"
+        }
+      ],
+      "laterPapersChecked": 20,
+      "queries": [
+        "Gaussian process regression battery state of health estimation",
+        "GPR lithium-ion battery capacity degradation NMC",
+        "probabilistic Gaussian process SOH prediction nickel manganese cobalt cells",
+        "Gaussian process state-of-health NCM battery remaining useful life"
+      ]
+    },
+    "method=support-vector|chemistry=nca": {
+      "cell": {
+        "method": "support-vector",
+        "chemistry": "nca"
+      },
+      "filled": false,
+      "fillDate": null,
+      "fillingPapers": [],
+      "laterPapersChecked": 20,
+      "queries": [
+        "support vector regression nickel cobalt aluminium battery state of health",
+        "SVR NCA battery health estimation",
+        "nickel cobalt aluminium oxide battery degradation prediction support vector machine",
+        "state of health prognosis for NCA lithium-ion batteries using SVR"
+      ]
+    },
+    "chemistry=nca|signal=incremental-capacity": {
+      "cell": {
+        "chemistry": "nca",
+        "signal": "incremental-capacity"
+      },
+      "filled": false,
+      "fillDate": null,
+      "fillingPapers": [],
+      "laterPapersChecked": 20,
+      "queries": [
+        "nickel cobalt aluminium battery state of health estimation incremental capacity",
+        "NCA lithium-ion battery SOH incremental capacity analysis",
+        "incremental capacity dQ/dV degradation estimation NCA cells",
+        "lithium nickel cobalt aluminum oxide capacity fade differential voltage SOH",
+        "NCA cell health diagnostics incremental capacity curve peak tracking"
+      ]
     }
   }
 }

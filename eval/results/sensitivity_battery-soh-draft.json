@@ -1,0 +1,976 @@
+{
+  "project": "battery-soh-draft",
+  "n": 30,
+  "seed": 1,
+  "sampled": 30,
+  "ranOn": "2026-12-19",
+  "inventory": {
+    "1": 30,
+    "2-3": 47,
+    "4-9": 61,
+    "10+": 88
+  },
+  "rate": "share of cells whose check verdict is 'closed' (some other paper confirmed to state both values)",
+  "storeUnchanged": true,
+  "rows": [
+    {
+      "cell": "Ensemble or tree-based x Knee point or cycle life",
+      "cellIds": {
+        "method": "ensemble-tree",
+        "target": "knee-life"
+      },
+      "mapPapers": 1,
+      "stratum": "1",
+      "verdict": "closed",
+      "closingPapers": 2,
+      "candidatesRead": 20,
+      "candidateIds": [
+        "W4387744573",
+        "W7134954666",
+        "W7214186369",
+        "W4396716161",
+        "W3180514128",
+        "W7119466286",
+        "W4401854596",
+        "W4407058597",
+        "W4413557196",
+        "W4362665561",
+        "W7130664157",
+        "W2987934294",
+        "W3017990358",
+        "W4410092840",
+        "W1982949309",
+        "W4308522111",
+        "W4365128451",
+        "W2965460092",
+        "W4313598793",
+        "W4285128407"
+      ]
+    },
+    {
+      "cell": "Capacity fade or cycle data x Low or high temperature operation",
+      "cellIds": {
+        "signal": "cycle-data",
+        "setting": "extreme-temp"
+      },
+      "mapPapers": 1,
+      "stratum": "1",
+      "verdict": "closed",
+      "closingPapers": 1,
+      "candidatesRead": 13,
+      "candidateIds": [
+        "W2068485218",
+        "W2762719772",
+        "W7204069748",
+        "W2967442266",
+        "W2612210564",
+        "W4307923425",
+        "W2159168110",
+        "W3134547429",
+        "W2405206984",
+        "W4312961115",
+        "W7205621848",
+        "W4411632131",
+        "W2130424487"
+      ]
+    },
+    {
+      "cell": "Knee point or cycle life x Second-life batteries",
+      "cellIds": {
+        "target": "knee-life",
+        "setting": "second-life"
+      },
+      "mapPapers": 1,
+      "stratum": "1",
+      "verdict": "closed",
+      "closingPapers": 1,
+      "candidatesRead": 6,
+      "candidateIds": [
+        "W4410988133",
+        "W4404331541",
+        "W4407319033",
+        "W3111273504",
+        "W4389503368",
+        "W4297199691"
+      ]
+    },
+    {
+      "cell": "Temperature x Fast charging",
+      "cellIds": {
+        "signal": "temperature",
+        "setting": "fast-charging"
+      },
+      "mapPapers": 1,
+      "stratum": "1",
+      "verdict": "closed",
+      "closingPapers": 4,
+      "candidatesRead": 17,
+      "candidateIds": [
+        "W4386917302",
+        "W2897080808",
+        "W4406736114",
+        "W7171498725",
+        "W4389889743",
+        "W7169802314",
+        "W4360616829",
+        "W4417198284",
+        "W3194287760",
+        "W7170146691",
+        "W4411632131",
+        "W4307923425",
+        "W4206268911",
+        "W7216730942",
+        "W4413816973",
+        "W7203637404",
+        "W7154095784"
+      ]
+    },
+    {
+      "cell": "Impedance spectroscopy x Fast charging",
+      "cellIds": {
+        "signal": "impedance",
+        "setting": "fast-charging"
+      },
+      "mapPapers": 1,
+      "stratum": "1",
+      "verdict": "closed",
+      "closingPapers": 1,
+      "candidatesRead": 10,
+      "candidateIds": [
+        "W4319319687",
+        "W2105368679",
+        "W2076204757",
+        "W2974867119",
+        "W4307923425",
+        "W4409490398",
+        "W4366401096",
+        "W4413816973",
+        "W7171498725",
+        "W2159168110"
+      ]
+    },
+    {
+      "cell": "Electrochemical model x Second-life batteries",
+      "cellIds": {
+        "method": "electrochemical",
+        "setting": "second-life"
+      },
+      "mapPapers": 1,
+      "stratum": "1",
+      "verdict": "partial",
+      "closingPapers": 0,
+      "candidatesRead": 11,
+      "candidateIds": [
+        "W4297199691",
+        "W3014610840",
+        "W3191549510",
+        "W4318826289",
+        "W68113071",
+        "W2058845438",
+        "W4408894517",
+        "W1971644165",
+        "W7155360064",
+        "W4385359137",
+        "W4223456054"
+      ]
+    },
+    {
+      "cell": "Gaussian process regression x Knee point or cycle life",
+      "cellIds": {
+        "method": "gaussian-process",
+        "target": "knee-life"
+      },
+      "mapPapers": 1,
+      "stratum": "1",
+      "verdict": "closed",
+      "closingPapers": 4,
+      "candidatesRead": 20,
+      "candidateIds": [
+        "W4407972708",
+        "W3017990358",
+        "W4364321722",
+        "W2612210564",
+        "W4403896537",
+        "W4411098758",
+        "W4406841211",
+        "W4229052262",
+        "W4365128451",
+        "W3127186150",
+        "W3135515710",
+        "W4394829946",
+        "W4200091892",
+        "W4317033453",
+        "W4410092840",
+        "W2965460092",
+        "W7225377053",
+        "W3096720776",
+        "W4390752657",
+        "W7220657671"
+      ]
+    },
+    {
+      "cell": "Ensemble or tree-based x Internal resistance",
+      "cellIds": {
+        "method": "ensemble-tree",
+        "signal": "internal-resistance"
+      },
+      "mapPapers": 1,
+      "stratum": "1",
+      "verdict": "closed",
+      "closingPapers": 3,
+      "candidatesRead": 19,
+      "candidateIds": [
+        "W2802993111",
+        "W2768606939",
+        "W4398204085",
+        "W3186152618",
+        "W2586219037",
+        "W4411926594",
+        "W7197026016",
+        "W2258714503",
+        "W3091502559",
+        "W4417478833",
+        "W2478387371",
+        "W2996432706",
+        "W7213562783",
+        "W4390142383",
+        "W4417348074",
+        "W4396514163",
+        "W7221539980",
+        "W2974639585",
+        "W4412087658"
+      ]
+    },
+    {
+      "cell": "Joint or multi-state estimation (state of charge and state of health) x Fast charging",
+      "cellIds": {
+        "target": "joint",
+        "setting": "fast-charging"
+      },
+      "mapPapers": 2,
+      "stratum": "2-3",
+      "verdict": "closed",
+      "closingPapers": 1,
+      "candidatesRead": 20,
+      "candidateIds": [
+        "W4386917302",
+        "W3014498250",
+        "W3015259509",
+        "W4206268911",
+        "W4417478745",
+        "W4385565316",
+        "W4416389201",
+        "W3112363415",
+        "W4415612219",
+        "W7216730942",
+        "W4401539025",
+        "W1982949309",
+        "W7252721936",
+        "W4398202046",
+        "W2605858935",
+        "W4400314870",
+        "W2014970059",
+        "W4366528086",
+        "W4360616829",
+        "W2136459545"
+      ]
+    },
+    {
+      "cell": "Charging voltage curve x Low or high temperature operation",
+      "cellIds": {
+        "signal": "voltage-curve",
+        "setting": "extreme-temp"
+      },
+      "mapPapers": 2,
+      "stratum": "2-3",
+      "verdict": "closed",
+      "closingPapers": 1,
+      "candidatesRead": 16,
+      "candidateIds": [
+        "W4280607387",
+        "W4323033404",
+        "W3212773529",
+        "W3191549510",
+        "W2922321171",
+        "W3186932522",
+        "W4390499023",
+        "W4401539025",
+        "W4399878329",
+        "W4399445992",
+        "W4200091892",
+        "W4289520220",
+        "W4380442858",
+        "W4387813022",
+        "W7128057511",
+        "W4385359137"
+      ]
+    },
+    {
+      "cell": "Incremental capacity or differential voltage x Fast charging",
+      "cellIds": {
+        "signal": "ica-dva",
+        "setting": "fast-charging"
+      },
+      "mapPapers": 3,
+      "stratum": "2-3",
+      "verdict": "closed",
+      "closingPapers": 3,
+      "candidatesRead": 16,
+      "candidateIds": [
+        "W4292466600",
+        "W2405206984",
+        "W3018381745",
+        "W4319870032",
+        "W4313475707",
+        "W4386917302",
+        "W4285177192",
+        "W4407160758",
+        "W4401539025",
+        "W4415425275",
+        "W1971644165",
+        "W4417486688",
+        "W4403022760",
+        "W7134959114",
+        "W4300963414",
+        "W4402220412"
+      ]
+    },
+    {
+      "cell": "Internal resistance x Second-life batteries",
+      "cellIds": {
+        "signal": "internal-resistance",
+        "setting": "second-life"
+      },
+      "mapPapers": 2,
+      "stratum": "2-3",
+      "verdict": "partial",
+      "closingPapers": 0,
+      "candidatesRead": 13,
+      "candidateIds": [
+        "W2359660675",
+        "W3201198192",
+        "W4297199691",
+        "W2258714503",
+        "W2126389425",
+        "W3191549510",
+        "W4388142176",
+        "W4283744324",
+        "W4318820185",
+        "W3178451718",
+        "W4320496097",
+        "W2768606939",
+        "W2591351925"
+      ]
+    },
+    {
+      "cell": "Transfer learning x Impedance spectroscopy",
+      "cellIds": {
+        "method": "transfer-learning",
+        "signal": "impedance"
+      },
+      "mapPapers": 2,
+      "stratum": "2-3",
+      "verdict": "closed",
+      "closingPapers": 4,
+      "candidatesRead": 18,
+      "candidateIds": [
+        "W4406794031",
+        "W4400444805",
+        "W3194287760",
+        "W4406293845",
+        "W4386917302",
+        "W3012000767",
+        "W4319319687",
+        "W7220657671",
+        "W4411639772",
+        "W4401698628",
+        "W7168999131",
+        "W7140124893",
+        "W4406457754",
+        "W4405431162",
+        "W4226425006",
+        "W4391514498",
+        "W4384563454",
+        "W4377235373"
+      ]
+    },
+    {
+      "cell": "Gaussian process regression x Grid energy storage",
+      "cellIds": {
+        "method": "gaussian-process",
+        "setting": "grid-storage"
+      },
+      "mapPapers": 3,
+      "stratum": "2-3",
+      "verdict": "closed",
+      "closingPapers": 1,
+      "candidatesRead": 14,
+      "candidateIds": [
+        "W2612210564",
+        "W2978202285",
+        "W7241977514",
+        "W4319870032",
+        "W2094999625",
+        "W4387768334",
+        "W4390142383",
+        "W3191549510",
+        "W7165044029",
+        "W7167804322",
+        "W4362465173",
+        "W2062553140",
+        "W4296875160",
+        "W4406089631"
+      ]
+    },
+    {
+      "cell": "Ensemble or tree-based x Low or high temperature operation",
+      "cellIds": {
+        "method": "ensemble-tree",
+        "setting": "extreme-temp"
+      },
+      "mapPapers": 2,
+      "stratum": "2-3",
+      "verdict": "closed",
+      "closingPapers": 2,
+      "candidatesRead": 13,
+      "candidateIds": [
+        "W4401854596",
+        "W4396514163",
+        "W4293150078",
+        "W4394833986",
+        "W4313382533",
+        "W4406018329",
+        "W7138339996",
+        "W7165387878",
+        "W3203436687",
+        "W2798938206",
+        "W4413773699",
+        "W4400314870",
+        "W4381436628"
+      ]
+    },
+    {
+      "cell": "Charging voltage curve x Knee point or cycle life",
+      "cellIds": {
+        "signal": "voltage-curve",
+        "target": "knee-life"
+      },
+      "mapPapers": 2,
+      "stratum": "2-3",
+      "verdict": "closed",
+      "closingPapers": 2,
+      "candidatesRead": 20,
+      "candidateIds": [
+        "W4407972708",
+        "W3017990358",
+        "W4410988133",
+        "W4364321722",
+        "W4389503368",
+        "W4396716161",
+        "W2965460092",
+        "W4390752657",
+        "W4410092840",
+        "W4403158946",
+        "W4407391797",
+        "W4390665177",
+        "W4385637458",
+        "W4389626679",
+        "W4289654468",
+        "W4406841211",
+        "W4360938307",
+        "W4388105858",
+        "W3012264837",
+        "W4289861310"
+      ]
+    },
+    {
+      "cell": "Ensemble or tree-based x Grid energy storage",
+      "cellIds": {
+        "method": "ensemble-tree",
+        "setting": "grid-storage"
+      },
+      "mapPapers": 5,
+      "stratum": "4-9",
+      "verdict": "closed",
+      "closingPapers": 2,
+      "candidatesRead": 16,
+      "candidateIds": [
+        "W7127455047",
+        "W3180514128",
+        "W4390142383",
+        "W4319870032",
+        "W3191549510",
+        "W4378078476",
+        "W4384557774",
+        "W7119207584",
+        "W2115233498",
+        "W4408894517",
+        "W4362465173",
+        "W2295405103",
+        "W7155364255",
+        "W4323033404",
+        "W7171290560",
+        "W2798938206"
+      ]
+    },
+    {
+      "cell": "Internal resistance x Joint or multi-state estimation (state of charge and state of health)",
+      "cellIds": {
+        "signal": "internal-resistance",
+        "target": "joint"
+      },
+      "mapPapers": 8,
+      "stratum": "4-9",
+      "verdict": "closed",
+      "closingPapers": 5,
+      "candidatesRead": 20,
+      "candidateIds": [
+        "W2802993111",
+        "W2258714503",
+        "W4312446777",
+        "W4319870032",
+        "W1642625136",
+        "W2792749891",
+        "W4395471887",
+        "W3191549510",
+        "W4323033404",
+        "W4386917302",
+        "W4416092579",
+        "W4312173381",
+        "W7169802314",
+        "W2968446814",
+        "W2478387371",
+        "W4404101718",
+        "W4387568317",
+        "W4285029246",
+        "W3004087796",
+        "W2784177243"
+      ]
+    },
+    {
+      "cell": "Capacity fade or cycle data x Joint or multi-state estimation (state of charge and state of health)",
+      "cellIds": {
+        "signal": "cycle-data",
+        "target": "joint"
+      },
+      "mapPapers": 8,
+      "stratum": "4-9",
+      "verdict": "closed",
+      "closingPapers": 5,
+      "candidatesRead": 20,
+      "candidateIds": [
+        "W1550765409",
+        "W3152397444",
+        "W2990472879",
+        "W1982949309",
+        "W2605858935",
+        "W4366528086",
+        "W4404326854",
+        "W3191549510",
+        "W4317907733",
+        "W4400314870",
+        "W3015259509",
+        "W2159168110",
+        "W2164514453",
+        "W4392941349",
+        "W7124828334",
+        "W4404101718",
+        "W2102227895",
+        "W7165737295",
+        "W2017527403",
+        "W4401539025"
+      ]
+    },
+    {
+      "cell": "Kalman filter or observer x Laboratory cell cycling",
+      "cellIds": {
+        "method": "kalman-observer",
+        "setting": "lab-cycling"
+      },
+      "mapPapers": 6,
+      "stratum": "4-9",
+      "verdict": "closed",
+      "closingPapers": 3,
+      "candidatesRead": 20,
+      "candidateIds": [
+        "W2596372257",
+        "W2945571737",
+        "W3204194957",
+        "W1982949309",
+        "W2293231618",
+        "W4387119026",
+        "W4401596108",
+        "W4229068137",
+        "W3191549510",
+        "W4402264918",
+        "W4413018392",
+        "W4319870032",
+        "W4214653177",
+        "W1550765409",
+        "W4312961115",
+        "W4312552338",
+        "W2075753070",
+        "W2162435942",
+        "W4250128553",
+        "W2544995914"
+      ]
+    },
+    {
+      "cell": "Kalman filter or observer x Temperature",
+      "cellIds": {
+        "method": "kalman-observer",
+        "signal": "temperature"
+      },
+      "mapPapers": 4,
+      "stratum": "4-9",
+      "verdict": "closed",
+      "closingPapers": 3,
+      "candidatesRead": 9,
+      "candidateIds": [
+        "W2293231618",
+        "W4400314870",
+        "W4377235648",
+        "W4408520761",
+        "W2087629693",
+        "W3014498250",
+        "W3191549510",
+        "W2087336123",
+        "W2102227895"
+      ]
+    },
+    {
+      "cell": "Transfer learning x Incremental capacity or differential voltage",
+      "cellIds": {
+        "method": "transfer-learning",
+        "signal": "ica-dva"
+      },
+      "mapPapers": 5,
+      "stratum": "4-9",
+      "verdict": "closed",
+      "closingPapers": 3,
+      "candidatesRead": 20,
+      "candidateIds": [
+        "W4383751003",
+        "W4401953064",
+        "W4226425006",
+        "W7130835374",
+        "W7124829761",
+        "W4407169619",
+        "W4320015758",
+        "W4399445992",
+        "W4401691941",
+        "W4386917302",
+        "W4319870032",
+        "W3215804120",
+        "W7221527295",
+        "W3205017803",
+        "W3207838049",
+        "W7123357478",
+        "W4323033404",
+        "W4401742380",
+        "W4407892329",
+        "W4410965739"
+      ]
+    },
+    {
+      "cell": "Partial charging data x Laboratory cell cycling",
+      "cellIds": {
+        "signal": "partial-charge",
+        "setting": "lab-cycling"
+      },
+      "mapPapers": 7,
+      "stratum": "4-9",
+      "verdict": "closed",
+      "closingPapers": 5,
+      "candidatesRead": 18,
+      "candidateIds": [
+        "W4200091892",
+        "W3186932522",
+        "W4320341290",
+        "W4399168616",
+        "W4319870032",
+        "W4367625720",
+        "W4391309666",
+        "W4399171631",
+        "W4323033404",
+        "W2970457069",
+        "W4307990107",
+        "W4309091568",
+        "W4399207684",
+        "W4386076785",
+        "W7162998597",
+        "W4388522661",
+        "W4411206160",
+        "W3173142043"
+      ]
+    },
+    {
+      "cell": "Electrochemical model x Joint or multi-state estimation (state of charge and state of health)",
+      "cellIds": {
+        "method": "electrochemical",
+        "target": "joint"
+      },
+      "mapPapers": 11,
+      "stratum": "10+",
+      "verdict": "closed",
+      "closingPapers": 5,
+      "candidatesRead": 16,
+      "candidateIds": [
+        "W2520009569",
+        "W4414156667",
+        "W2087629693",
+        "W2231565152",
+        "W4402552933",
+        "W4323033404",
+        "W4320496097",
+        "W3191549510",
+        "W4401596108",
+        "W2968446814",
+        "W3014498250",
+        "W4319870032",
+        "W4392501580",
+        "W3135748666",
+        "W2334417208",
+        "W2004108981"
+      ]
+    },
+    {
+      "cell": "Internal resistance x Electric vehicle field data",
+      "cellIds": {
+        "signal": "internal-resistance",
+        "setting": "ev-field"
+      },
+      "mapPapers": 13,
+      "stratum": "10+",
+      "verdict": "closed",
+      "closingPapers": 1,
+      "candidatesRead": 14,
+      "candidateIds": [
+        "W2802993111",
+        "W2803538844",
+        "W3008712260",
+        "W2258714503",
+        "W2166094321",
+        "W3186152618",
+        "W4367625934",
+        "W1619719328",
+        "W4285029246",
+        "W2736462324",
+        "W2244539124",
+        "W7127364304",
+        "W2768606939",
+        "W3194287760"
+      ]
+    },
+    {
+      "cell": "Neural network x Incremental capacity or differential voltage",
+      "cellIds": {
+        "method": "neural-network",
+        "signal": "ica-dva"
+      },
+      "mapPapers": 33,
+      "stratum": "10+",
+      "verdict": "closed",
+      "closingPapers": 3,
+      "candidatesRead": 20,
+      "candidateIds": [
+        "W7124829761",
+        "W4323033404",
+        "W4402220412",
+        "W4311509684",
+        "W4392554200",
+        "W7134959114",
+        "W4415827756",
+        "W4405995279",
+        "W4388284809",
+        "W4390646458",
+        "W4312503758",
+        "W4407892329",
+        "W2620679819",
+        "W7162998597",
+        "W4410887358",
+        "W4319870032",
+        "W4285043289",
+        "W2122714474",
+        "W4285266158",
+        "W4385236460"
+      ]
+    },
+    {
+      "cell": "Neural network x Electric vehicle field data",
+      "cellIds": {
+        "method": "neural-network",
+        "setting": "ev-field"
+      },
+      "mapPapers": 79,
+      "stratum": "10+",
+      "verdict": "closed",
+      "closingPapers": 2,
+      "candidatesRead": 19,
+      "candidateIds": [
+        "W4400594138",
+        "W2590366686",
+        "W4406928475",
+        "W7216233131",
+        "W4412636990",
+        "W4403337165",
+        "W4409166936",
+        "W2624661965",
+        "W7160156041",
+        "W2166094321",
+        "W4393033448",
+        "W7216326909",
+        "W3195413013",
+        "W4413210177",
+        "W4311170672",
+        "W4289520220",
+        "W7128521373",
+        "W7167224823",
+        "W7130558283"
+      ]
+    },
+    {
+      "cell": "State of health or capacity x Second-life batteries",
+      "cellIds": {
+        "target": "soh",
+        "setting": "second-life"
+      },
+      "mapPapers": 30,
+      "stratum": "10+",
+      "verdict": "closed",
+      "closingPapers": 4,
+      "candidatesRead": 12,
+      "candidateIds": [
+        "W4297199691",
+        "W4406457724",
+        "W4386917302",
+        "W4390755659",
+        "W7169856061",
+        "W4399074723",
+        "W4403585017",
+        "W2334417208",
+        "W4297150773",
+        "W4223456054",
+        "W3014610840",
+        "W3191549510"
+      ]
+    },
+    {
+      "cell": "Gaussian process regression x Electric vehicle field data",
+      "cellIds": {
+        "method": "gaussian-process",
+        "setting": "ev-field"
+      },
+      "mapPapers": 16,
+      "stratum": "10+",
+      "verdict": "closed",
+      "closingPapers": 3,
+      "candidatesRead": 17,
+      "candidateIds": [
+        "W2612210564",
+        "W4319870032",
+        "W2062553140",
+        "W3191549510",
+        "W4390843736",
+        "W7220650329",
+        "W3092917246",
+        "W2919849216",
+        "W7165426345",
+        "W3207838049",
+        "W7130558283",
+        "W4408894517",
+        "W4406928475",
+        "W2094999625",
+        "W4384038340",
+        "W7241957947",
+        "W7214959114"
+      ]
+    },
+    {
+      "cell": "Neural network x Joint or multi-state estimation (state of charge and state of health)",
+      "cellIds": {
+        "method": "neural-network",
+        "target": "joint"
+      },
+      "mapPapers": 46,
+      "stratum": "10+",
+      "verdict": "closed",
+      "closingPapers": 4,
+      "candidatesRead": 19,
+      "candidateIds": [
+        "W4319870032",
+        "W4400314870",
+        "W4285043289",
+        "W7242609504",
+        "W4383751201",
+        "W4367625720",
+        "W4398202046",
+        "W4404101718",
+        "W7233848493",
+        "W4399405167",
+        "W4386821054",
+        "W4415612219",
+        "W4404632311",
+        "W2624661965",
+        "W4312173381",
+        "W4318476430",
+        "W4409069262",
+        "W7161166061",
+        "W7225086192"
+      ]
+    }
+  ],
+  "strata": {
+    "1": {
+      "n": 8,
+      "closed": 7,
+      "partial": 1,
+      "open": 0,
+      "errors": 0,
+      "rate": 0.875,
+      "low": 0.5291051942301386,
+      "high": 0.9775830911367038
+    },
+    "2-3": {
+      "n": 8,
+      "closed": 7,
+      "partial": 1,
+      "open": 0,
+      "errors": 0,
+      "rate": 0.875,
+      "low": 0.5291051942301386,
+      "high": 0.9775830911367038
+    },
+    "4-9": {
+      "n": 7,
+      "closed": 7,
+      "partial": 0,
+      "open": 0,
+      "errors": 0,
+      "rate": 1.0,
+      "low": 0.6456611570247934,
+      "high": 1.0
+    },
+    "10+": {
+      "n": 7,
+      "closed": 7,
+      "partial": 0,
+      "open": 0,
+      "errors": 0,
+      "rate": 1.0,
+      "low": 0.6456611570247934,
+      "high": 1.0
+    }
+  },
+  "s": {
+    "n": 16,
+    "closed": 14,
+    "partial": 2,
+    "open": 0,
+    "errors": 0,
+    "rate": 0.875,
+    "low": 0.6397666856325173,
+    "high": 0.9650232506629428,
+    "basis": "strata 1 and 2-3 pooled (stratum 1 has under 10 cells)"
+  }
+}

@@ -1,0 +1,11 @@
+rank,cell,labels,p_open,verdict,studied_at_cutoff,detector_score,filled,fill_date,days_to_fill,expected,closing_papers
+1,chemistry=sodium-ion|signal=partial-charge,Sodium-ion × Partial charging data,,,0,,0,,,,
+2,method=gaussian-process|chemistry=sodium-ion,Gaussian process × Sodium-ion,,,0,,0,,,,
+3,chemistry=sodium-ion|signal=incremental-capacity,Sodium-ion × Incremental capacity,,,0,,1,2024-11-22,691,,
+4,method=support-vector|chemistry=sodium-ion,Support vector regression × Sodium-ion,,,0,,0,,,,
+5,chemistry=sodium-ion|signal=temperature,Sodium-ion × Temperature,,,0,,1,2024-02-02,397,,
+6,method=kalman-filter|chemistry=sodium-ion,Kalman filter × Sodium-ion,,,0,,1,2025-01-01,731,,
+7,chemistry=sodium-ion|signal=impedance,Sodium-ion × Impedance spectroscopy,,,0,,1,2024-01-01,365,,
+8,method=electrochemical|chemistry=sodium-ion,Electrochemical model × Sodium-ion,,,0,,1,2023-02-23,53,,
+9,method=electrochemical|signal=partial-charge,Electrochemical model × Partial charging data,,,0,,0,,,,
+10,method=support-vector|signal=temperature,Support vector regression × Temperature,,,1,,1,2023-01-09,8,,

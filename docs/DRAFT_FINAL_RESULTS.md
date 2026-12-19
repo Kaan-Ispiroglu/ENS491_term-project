@@ -9,10 +9,10 @@ Branch: `feature/supervisor-feedback` (from `redesign/gap-cartography`).
 | Item | Plan (Progress Report II) | State |
 | --- | --- | --- |
 | E2 gold set | 100 papers, two annotators | Annotation files ready; annotation in progress. Both annotators finish labelling by 2026-12-19 10:00; κ, adjudication and F1 follow that day |
-| E1 coverage | Coverage estimate and citation recall on the large map | Not run (needs the stored maps) |
-| E4 sensitivity | Prior-work check sensitivity, n = 30 | Not run (needs the stored maps and API keys) |
-| E5 backtest | Large map, baselines and ablations | Not run (needs the stored maps and API keys) |
-| Large map | Battery state-of-health, ~1,200 papers, finer dimensions | Building (2026-12-19, local, four new flags on); dimensions redefined, see below |
+| E1 coverage | Coverage estimate and citation recall on the large map | Done on `battery-soh-draft`: 68% of the 57 most cited papers, at most about 45% of relevant papers with an abstract, citation recall 81% |
+| E4 sensitivity | Prior-work check sensitivity, n = 30 | Done 2026-12-19 on `battery-soh-draft`: s = 0.875, Wilson 95% [0.64, 0.97] (14 of 16 cells closed, strata 1 and 2–3 pooled); all 30 cells: 28 closed, 2 partial, 0 open |
+| E5 backtest | Large map, baselines and ablations | Shortened run done 2026-12-19 (battery episode, pipeline + legacy, plain, link prediction + no-prior-work): pipeline 0 predictions; link prediction P@5 1.00. Citation-sampling and LLM-opinion ablations not run |
+| Large map | Battery state-of-health, ~1,200 papers, finer dimensions | Built 2026-12-19 locally (958 papers on the map, 26.6 min, $0.17 OpenAlex); dimensions redefined, see below |
 | Supervisor feedback 1: read the important papers in full | Full text for the most cited papers and for papers that close a gap | Done behind `FULL_TEXT`: fetched during the build, used by paper reading, by the prior-work check (partly-closing papers) and by the limitation detector; offline tests; live counts pending |
 | Supervisor feedback 2: gaps without dimensions | Recurring limitations, conflicting findings | Code done, behind flags, offline tests; live numbers pending |
 | Supervisor feedback 3: reading a paper in the assistant | Paper content as numbered sources in the chat | Done behind `PAPER_READING` (abstract only for now): backend with offline tests, UI buttons; web type-check and build pass; not yet tried against a live map |
@@ -123,7 +123,137 @@ To measure: PDFs found and downloaded, effect on build time and cost, gaps whose
 - Files: `data/runs/battery_dims.json`, `data/runs/build_battery.py`, log `data/runs/build_battery.log` (local, not in git).
 - OpenAlex budget before the build: $1.00 of $1.00 (key resets 2026-12-20 13:19 UTC; the reset is per key, 24 hours after first use, not at midnight UTC).
 
-Still to fill in: papers found, screened and mapped; fill rate per dimension; candidates per gap type; verdicts; PDFs; build time; OpenAlex and model cost.
+### Results (build finished 2026-12-19, 26.6 minutes)
+
+| | Value |
+| --- | --- |
+| Papers found / with abstract / relevant (screened) / on the map / title only | 2,029 / 1,800 / 1,027 / 958 / 80 |
+| Build time | 1,598 s (26.6 min) |
+| OpenAlex | 212 requests, **$0.174** of the $1.00 daily budget ($0.826 left) |
+| Model calls | free providers (Groq, Gemini, Cerebras) for most tasks; paid tasks on OpenRouter Haiku 5.5; cost not separated per build |
+
+Fill rate per dimension (share of the 1,027 relevant papers that state a value):
+
+| Dimension | Fill | Largest values |
+| --- | --- | --- |
+| Estimation method | 80.5% (827) | Neural network 340, Gaussian process regression 115, Support vector regression 82 |
+| Input signal | 58.9% (605) | Charging voltage curve 184, Incremental capacity or differential voltage 109, Capacity fade or cycle data 105 |
+| Estimation target | 92.3% (948) | State of health or capacity 723, Joint or multi-state 144, Remaining useful life 75, Knee point or cycle life 6 |
+| Setting | 39.4% (405) | Electric vehicle field data 191, Laboratory cell cycling 117 |
+
+Gaps (12 kept, none set aside as implausible):
+
+| Type | Candidates | Already studied | Partly open | Open |
+| --- | --- | --- | --- | --- |
+| Unstudied combination | 2 | 1 | 0 | 1 |
+| Recurring limitation | 8 | 8 | 0 | 0 |
+| Conflicting findings | 2 | 0 | 1 | 1 |
+
+Examples (quotes verbatim from the abstracts):
+
+1. **Transfer learning × Grid energy storage**: unstudied combination, *likely still open* after the prior-work check (12 candidates read, 1.5 papers expected by chance).
+2. **Kalman filter or observer × Impedance spectroscopy**: unstudied combination on the map (3.9 expected by chance), **already studied**: Anekal (2024) "proposes an adaptive extended Kalman filter to estimate SOC using parameters obtained from EIS".
+3. **High computational cost**: recurring limitation, 2018–2023, e.g. Enochoghene et al. (2018): "The electrochemical models tend to be accurate but computationally expensive." Closed by Fu et al. (2021): "the SOH evaluation model is built by the extreme learning machine with regularization mechanism, further reducing the computational burden."
+
+### What this shows, honestly
+
+- **Recurring limitations: the check is too lenient.** All 8 of 8 were marked addressed. The limitations are general ("extensive data requirements", "generalization and overfitting problems"), so almost any later paper that claims an improvement on them is accepted as a closer. The verdict needs a stricter rule (for example, the closer must report the improvement in the same setting, or more than one closer) before it is reported as a result.
+- **Conflicting findings: the detector does not work yet.** Both candidates are phrased as questions ("Is Gaussian process regression the most accurate SOH estimation method?") and the quotes shown with them do not state opposite findings. Reported as not working yet, not as a result.
+- **Unstudied combinations: 2 candidates, 1 still open.**
+- **Shuffle test: the map shows no more unstudied combinations than chance.** The map has 2; maps with the same papers and the values shuffled within each dimension have 3.6 on average (SD 1.7), and 87% of 300 shuffled maps have at least 2. On this map the empty cells are therefore not, on their own, evidence of structure in the field; the method has to rely on the prior-work check and the likelihood, not on the count of empty cells.
+- **Full text: 9 of 79 important papers could be read** (44 had no openly licensed PDF, 24 could not be downloaded, 2 had no readable text).
+- **`FULL_TEXT` had no effect inside this build**: the build ran `main` at `8d2df7d`, which does not yet have the full-text build step, the full-text look of the prior-work check, or full-text limitations (those are on `feature/draft-final-code`). The full text was fetched afterwards (below).
+
+### Diagnostics (free, `python -m eval.diagnostics --project battery-soh-draft`, file `data/runs/diagnostics.json`)
+
+| Test | Result |
+| --- | --- |
+| Shuffle test (300 runs, values shuffled within each dimension) | 2 unstudied combinations observed; shuffled maps give 3.6 on average (SD 1.7, range 0–9); 87% of shuffled maps give at least as many |
+| Split test (200 runs, 70% kept, 30% held out) | 5.7 combinations detected per run on 70% of the papers; 82% of them are covered by the held-out 30% |
+| Citation recall (references cited by at least 20 map papers) | 74 of 91 relevant in-window papers found: **81%** |
+
+### Coverage (E1)
+
+- Of the 57 papers this field cites most often, the searches found 39 (**68%**).
+- The overlap between keyword and meaning-based search suggests the searches found at most about **45%** of the relevant papers that have an abstract (capture–recapture estimate, stored as the map's coverage 0.454).
+
+### Full text of the important papers: 9 of 79 could be read (`data/runs/pdfs.py`, $0 OpenAlex, 75 s)
+
+| Papers | Checked | No openly licensed PDF | PDF found, download failed | PDF without readable text | Text read |
+| --- | --- | --- | --- | --- | --- |
+| 20 most cited map papers | 20 | 12 | 3 | 1 | 4 |
+| Closing or partly closing candidates of the prior-work check | 59 | 32 | 21 | 1 | 5 |
+| **All** | **79** | **44** | **24** | **2** | **9** |
+
+Licences of the 35 openly licensed PDFs: CC BY 30, CC BY-NC-ND 3, CC BY-NC 2. Most failed downloads are publisher pages that refuse automated requests. None of the 9 texts read had a separate Limitations or Future work heading, so full-text limitations (option c) would add nothing on this map.
+
+## E4: sensitivity of the prior-work check (2026-12-19)
+
+Command: `python -m eval.sensitivity run --project battery-soh-draft --n 30` (seed 1), on `main` at `8d2df7d`. File: `eval/results/sensitivity_battery-soh-draft.json`.
+
+The test samples combinations that the map shows as already studied (populated cells) and runs the prior-work check on them as if they were gaps. A sensitive check should find prior work and call them "already studied".
+
+| Stratum (papers in the cell) | Cells available | Sampled | Already studied | Partly open | Open | Rate (Wilson 95%) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 30 | 8 | 7 | 1 | 0 | 0.88 [0.53, 0.98] |
+| 2–3 | 47 | 8 | 7 | 1 | 0 | 0.88 [0.53, 0.98] |
+| 4–9 | 61 | 7 | 7 | 0 | 0 | 1.00 [0.65, 1.00] |
+| 10+ | 88 | 7 | 7 | 0 | 0 | 1.00 [0.65, 1.00] |
+
+**s = 0.875, 95% Wilson interval [0.64, 0.97]** (14 of 16; strata 1 and 2–3 pooled because stratum 1 has fewer than 10 cells). No check failed. No studied combination was called open; the 2 misses were "partly open". OpenAlex cost $0.291 (budget used 0.174 → 0.465 of $1.00). Two model answers failed schema validation and were retried.
+
+**Note.** Sensitivity is high. Specificity, that is how often the check wrongly closes a gap that is really open, was not measured; it will be measured for the Final Report. The 8 of 8 recurring limitations that were closed on the same map are a warning in this respect.
+
+## E5: backtest, shortened (2026-12-19)
+
+Command: `python -m eval.backtest run eval/episodes/battery-state-of-health.json --horizon-months 24 --baselines legacy,plain,linkpred --ablations no-prior-work`, `main` at `8d2df7d`, OpenAlex on a second key ($0.228; dry-run bound $0.53 at measured prices). Literature frozen at 2023-01-01, outcomes read to 2025-01-01 (not censored). Files: `eval/results/battery-state-of-health/`. The episode uses its own three coarse dimensions (estimation method, battery chemistry, input signal; window 2012–2022), not the 2026-12-19 map's.
+
+| Method | Predictions | Hit@5 | P@5 | Hit@5 (novel) | P@5 (novel) | Median days to fill |
+| --- | --- | --- | --- | --- | --- | --- |
+| ResearchLens pipeline | **0** | 0.00 | 0.00 | 0.00 | 0.00 | – |
+| Ablation: no prior-work check | 0 | 0.00 | 0.00 | 0.00 | 0.00 | – |
+| Baseline: legacy pipeline | 5 | 1.00 | 0.80 | 0.00 | 0.00 | 46 |
+| Baseline: plain LLM (Claude Fable 5.2, one call) | 10 | 1.00 | 0.40 | 1.00 | 0.40 | 544 |
+| Baseline: link prediction | 10 | 1.00 | **1.00** | 1.00 | 1.00 | 166 |
+
+"Novel" counts only predictions that had no paper at the cutoff. Brier score and ECE are not defined here: no pipeline prediction carries a likelihood.
+
+**Why the pipeline predicts nothing (honest reading).** The map frozen at 2023-01-01 has 1,132 papers found, 371 relevant and only **148 on the map**, and only two of its three dimensions are stated often enough to be searched (method and input signal; chemistry is below the 40% fill bar). Diagnostics on that map (`data/runs/diagnostics_backtest.json`): 0 unstudied combinations observed, and shuffled maps of the same size give only 0.63 on average. A map this small cannot show an unstudied combination that passes the size thresholds, so the pipeline's silence is a property of the map size and the thresholds, not evidence about prior work. This is the same outcome as the first episode on 2026-11-15 (145 papers, no prediction).
+
+**What the baselines show.** Simple link prediction names five combinations that were all studied within two years (median 166 days); the legacy pipeline's hits were already studied at the cutoff (novel 0). The backtest counts a prediction as correct when the combination is filled later, which rewards predicting the next obvious combination; ResearchLens's thresholds are built to avoid exactly those. Both points belong in the report: the pipeline was not tested on a map large enough to make predictions, and the success criterion favours link prediction.
+
+**For the Final Report:** run the episode with a larger frozen map (`TARGET_PAPERS` about 1,200 and the episode's dimensions checked for fill), add the citation-sampling and LLM-opinion ablations, and measure Brier/ECE once there are pipeline predictions.
+
+## Resource use per map (sustainability; functional unit: one built map)
+
+Measured on the `battery-soh-draft` build of 2026-12-19 (job `587eb1dfa89f`, 18:59–19:26 UTC, 958 papers on the map, all four new flags on), from the build log and the stored model-answer cache only (`data/runs/sustain.py`, no API calls). The store was new, so every model answer in the build window is a real call.
+
+| Quantity | Per map |
+| --- | --- |
+| Build time | 1,593 s (26.6 min): harvest 182 s, screen 422 s, extract 530 s, detect 225 s, prior-work check 216 s, report 2 s |
+| Model calls answered | **388** |
+| Failed model attempts (retried on another model) | 56 (Groq gpt-oss-20b 21, Gemini 3 Flash preview 18, Groq gpt-oss-120b 12, Gemini 2.5 Flash 4, Cerebras 1) |
+| OpenAlex requests and cost | 212 requests, **$0.174** |
+| Full-text fetch afterwards (79 papers) | 79 OpenAlex single-work lookups ($0), 75 s, PDF downloads from publishers |
+| Model cost | free tiers for 175 calls ($0); 213 calls on the paid OpenRouter model (Claude Haiku 5.5). **The paid amount was not recorded per build**; it has to be read from the OpenRouter activity page for 19:00–19:26 UTC |
+
+Calls and output size per model (output tokens estimated as characters / 4; input tokens are not stored, because the cache keeps only the answer):
+
+| Provider and model | Calls | Share | Output characters | Output tokens (est.) |
+| --- | --- | --- | --- | --- |
+| OpenRouter, Claude Haiku 5.5 (paid) | 213 | 55% | 415,707 | ~104,000 |
+| Gemini 3.1 Flash Lite | 74 | 19% | 272,733 | ~68,000 |
+| Gemini 2.5 Flash | 56 | 14% | 272,175 | ~68,000 |
+| Groq gpt-oss-120b | 23 | 6% | 33,217 | ~8,300 |
+| Groq gpt-oss-20b | 16 | 4% | 18,929 | ~4,700 |
+| Gemini 3 Flash preview | 6 | 2% | 14,708 | ~3,700 |
+| **Total** | **388** | | **1,027,469** | **~257,000** |
+
+Calls per task: screening 133, extraction 110, prior-work second look (`recheck.value`) 53, text-gap check 66 (judge 20, confirm 36, queries 10), conflicting findings 16 (grouping 10, confirmation 6), report 3, other 7.
+
+Notes:
+- More than half of the calls went to the paid model although only the verdict questions are routed there on purpose (`recheck.value`, `textcheck.confirm`, `detect.conflict`: 95 calls). The other 118 are fallbacks when the free models were rate-limited or gave invalid output. A per-build cost figure needs the router to record tokens and price per call; it does not today.
+- Not measured: energy use or emissions of the model providers (no data from them); local compute is a laptop for 27 minutes.
 
 ## Open items
 

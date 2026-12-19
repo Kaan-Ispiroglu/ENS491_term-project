@@ -7,8 +7,29 @@
   "horizonMonths": 24,
   "censored": false,
   "leakageModel": null,
-  "baselineModels": {},
-  "mapPapers": 145,
+  "baselineModels": {
+    "legacy": {
+      "router": "shared",
+      "model": null,
+      "providers": [
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
+        "gemini-2.5-flash",
+        "gemini-3-flash-preview",
+        "gemini-3.1-flash-lite",
+        "gpt-oss-120b",
+        "anthropic/claude-haiku-5.5"
+      ]
+    },
+    "plain": {
+      "router": "strong",
+      "model": "anthropic/claude-fable-5.2",
+      "answered": [
+        "anthropic/claude-fable-5.2"
+      ]
+    }
+  },
+  "mapPapers": 148,
   "methods": {
     "pipeline": {
       "metrics": {
@@ -48,6 +69,279 @@
       },
       "predictions": []
     },
+    "baseline:legacy": {
+      "metrics": {
+        "k": 5,
+        "n_predictions": 5,
+        "hit_at_k": 1.0,
+        "precision_at_k": 0.8,
+        "hit_at_k_novel": 0.0,
+        "precision_at_k_novel": 0.0,
+        "n_filled_top_k": 4,
+        "ttf_days": [
+          5.0,
+          54.0,
+          38.0,
+          202.0
+        ],
+        "median_ttf_days": 46.0,
+        "n_calibrated": 0,
+        "calibration": [],
+        "brier": null,
+        "ece": null,
+        "reliability": null
+      },
+      "predictions": [
+        {
+          "rank": 1,
+          "key": "method=neural-network|signal=partial-charge",
+          "cell": {
+            "method": "neural-network",
+            "signal": "partial-charge"
+          },
+          "labels": "Neural network × Partial charging data",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": true,
+          "filled": true,
+          "fillDate": "2023-01-06"
+        },
+        {
+          "rank": 2,
+          "key": "method=kalman-filter|signal=temperature",
+          "cell": {
+            "method": "kalman-filter",
+            "signal": "temperature"
+          },
+          "labels": "Kalman filter × Temperature",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": true,
+          "filled": true,
+          "fillDate": "2023-02-24"
+        },
+        {
+          "rank": 3,
+          "key": "method=equivalent-circuit|signal=voltage-curve",
+          "cell": {
+            "method": "equivalent-circuit",
+            "signal": "voltage-curve"
+          },
+          "labels": "Equivalent circuit model × Charging voltage curve",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": true,
+          "filled": false,
+          "fillDate": null
+        },
+        {
+          "rank": 4,
+          "key": "method=neural-network|signal=incremental-capacity",
+          "cell": {
+            "method": "neural-network",
+            "signal": "incremental-capacity"
+          },
+          "labels": "Neural network × Incremental capacity",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": true,
+          "filled": true,
+          "fillDate": "2023-02-08"
+        },
+        {
+          "rank": 5,
+          "key": "method=electrochemical|signal=impedance",
+          "cell": {
+            "method": "electrochemical",
+            "signal": "impedance"
+          },
+          "labels": "Electrochemical model × Impedance spectroscopy",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": true,
+          "filled": true,
+          "fillDate": "2023-07-22"
+        }
+      ]
+    },
+    "baseline:plain": {
+      "metrics": {
+        "k": 5,
+        "n_predictions": 10,
+        "hit_at_k": 1.0,
+        "precision_at_k": 0.4,
+        "hit_at_k_novel": 1.0,
+        "precision_at_k_novel": 0.4,
+        "n_filled_top_k": 2,
+        "ttf_days": [
+          691.0,
+          397.0
+        ],
+        "median_ttf_days": 544.0,
+        "n_calibrated": 0,
+        "calibration": [],
+        "brier": null,
+        "ece": null,
+        "reliability": null
+      },
+      "predictions": [
+        {
+          "rank": 1,
+          "key": "chemistry=sodium-ion|signal=partial-charge",
+          "cell": {
+            "chemistry": "sodium-ion",
+            "signal": "partial-charge"
+          },
+          "labels": "Sodium-ion × Partial charging data",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": false,
+          "fillDate": null
+        },
+        {
+          "rank": 2,
+          "key": "method=gaussian-process|chemistry=sodium-ion",
+          "cell": {
+            "method": "gaussian-process",
+            "chemistry": "sodium-ion"
+          },
+          "labels": "Gaussian process × Sodium-ion",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": false,
+          "fillDate": null
+        },
+        {
+          "rank": 3,
+          "key": "chemistry=sodium-ion|signal=incremental-capacity",
+          "cell": {
+            "chemistry": "sodium-ion",
+            "signal": "incremental-capacity"
+          },
+          "labels": "Sodium-ion × Incremental capacity",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2024-11-22"
+        },
+        {
+          "rank": 4,
+          "key": "method=support-vector|chemistry=sodium-ion",
+          "cell": {
+            "method": "support-vector",
+            "chemistry": "sodium-ion"
+          },
+          "labels": "Support vector regression × Sodium-ion",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": false,
+          "fillDate": null
+        },
+        {
+          "rank": 5,
+          "key": "chemistry=sodium-ion|signal=temperature",
+          "cell": {
+            "chemistry": "sodium-ion",
+            "signal": "temperature"
+          },
+          "labels": "Sodium-ion × Temperature",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2024-02-02"
+        },
+        {
+          "rank": 6,
+          "key": "method=kalman-filter|chemistry=sodium-ion",
+          "cell": {
+            "method": "kalman-filter",
+            "chemistry": "sodium-ion"
+          },
+          "labels": "Kalman filter × Sodium-ion",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2025-01-01"
+        },
+        {
+          "rank": 7,
+          "key": "chemistry=sodium-ion|signal=impedance",
+          "cell": {
+            "chemistry": "sodium-ion",
+            "signal": "impedance"
+          },
+          "labels": "Sodium-ion × Impedance spectroscopy",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2024-01-01"
+        },
+        {
+          "rank": 8,
+          "key": "method=electrochemical|chemistry=sodium-ion",
+          "cell": {
+            "method": "electrochemical",
+            "chemistry": "sodium-ion"
+          },
+          "labels": "Electrochemical model × Sodium-ion",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2023-02-23"
+        },
+        {
+          "rank": 9,
+          "key": "method=electrochemical|signal=partial-charge",
+          "cell": {
+            "method": "electrochemical",
+            "signal": "partial-charge"
+          },
+          "labels": "Electrochemical model × Partial charging data",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": false,
+          "fillDate": null
+        },
+        {
+          "rank": 10,
+          "key": "method=support-vector|signal=temperature",
+          "cell": {
+            "method": "support-vector",
+            "signal": "temperature"
+          },
+          "labels": "Support vector regression × Temperature",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": true,
+          "filled": true,
+          "fillDate": "2023-01-09"
+        }
+      ]
+    },
     "baseline:linkpred": {
       "metrics": {
         "k": 5,
@@ -58,11 +352,11 @@
         "precision_at_k_novel": 1.0,
         "n_filled_top_k": 5,
         "ttf_days": [
-          95.0,
           166.0,
-          547.0,
-          183.0,
-          136.0
+          658.0,
+          95.0,
+          209.0,
+          120.0
         ],
         "median_ttf_days": 166.0,
         "n_calibrated": 0,
@@ -74,21 +368,6 @@
       "predictions": [
         {
           "rank": 1,
-          "key": "method=gaussian-process|chemistry=lfp",
-          "cell": {
-            "method": "gaussian-process",
-            "chemistry": "lfp"
-          },
-          "labels": "Gaussian process × Lithium iron phosphate",
-          "pOpen": null,
-          "verdict": null,
-          "detectorScore": null,
-          "studiedAtT": false,
-          "filled": true,
-          "fillDate": "2023-04-06"
-        },
-        {
-          "rank": 2,
           "key": "method=neural-network|chemistry=nmc",
           "cell": {
             "method": "neural-network",
@@ -103,67 +382,7 @@
           "fillDate": "2023-06-16"
         },
         {
-          "rank": 3,
-          "key": "chemistry=nca|signal=impedance",
-          "cell": {
-            "chemistry": "nca",
-            "signal": "impedance"
-          },
-          "labels": "Nickel cobalt aluminium × Impedance spectroscopy",
-          "pOpen": null,
-          "verdict": null,
-          "detectorScore": null,
-          "studiedAtT": false,
-          "filled": true,
-          "fillDate": "2024-07-01"
-        },
-        {
-          "rank": 4,
-          "key": "method=electrochemical|signal=voltage-curve",
-          "cell": {
-            "method": "electrochemical",
-            "signal": "voltage-curve"
-          },
-          "labels": "Electrochemical model × Charging voltage curve",
-          "pOpen": null,
-          "verdict": null,
-          "detectorScore": null,
-          "studiedAtT": false,
-          "filled": true,
-          "fillDate": "2023-07-03"
-        },
-        {
-          "rank": 5,
-          "key": "method=equivalent-circuit|chemistry=nmc",
-          "cell": {
-            "method": "equivalent-circuit",
-            "chemistry": "nmc"
-          },
-          "labels": "Equivalent circuit model × Nickel manganese cobalt",
-          "pOpen": null,
-          "verdict": null,
-          "detectorScore": null,
-          "studiedAtT": false,
-          "filled": true,
-          "fillDate": "2023-05-17"
-        },
-        {
-          "rank": 6,
-          "key": "method=kalman-filter|chemistry=lfp",
-          "cell": {
-            "method": "kalman-filter",
-            "chemistry": "lfp"
-          },
-          "labels": "Kalman filter × Lithium iron phosphate",
-          "pOpen": null,
-          "verdict": null,
-          "detectorScore": null,
-          "studiedAtT": false,
-          "filled": true,
-          "fillDate": "2023-06-19"
-        },
-        {
-          "rank": 7,
+          "rank": 2,
           "key": "chemistry=nmc|signal=temperature",
           "cell": {
             "chemistry": "nmc",
@@ -178,7 +397,112 @@
           "fillDate": "2024-10-20"
         },
         {
+          "rank": 3,
+          "key": "method=gaussian-process|chemistry=lfp",
+          "cell": {
+            "method": "gaussian-process",
+            "chemistry": "lfp"
+          },
+          "labels": "Gaussian process × Lithium iron phosphate",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2023-04-06"
+        },
+        {
+          "rank": 4,
+          "key": "method=kalman-filter|signal=partial-charge",
+          "cell": {
+            "method": "kalman-filter",
+            "signal": "partial-charge"
+          },
+          "labels": "Kalman filter × Partial charging data",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2023-07-29"
+        },
+        {
+          "rank": 5,
+          "key": "method=gaussian-process|chemistry=nmc",
+          "cell": {
+            "method": "gaussian-process",
+            "chemistry": "nmc"
+          },
+          "labels": "Gaussian process × Nickel manganese cobalt",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2023-05-01"
+        },
+        {
+          "rank": 6,
+          "key": "chemistry=nca|signal=impedance",
+          "cell": {
+            "chemistry": "nca",
+            "signal": "impedance"
+          },
+          "labels": "Nickel cobalt aluminium × Impedance spectroscopy",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2024-07-01"
+        },
+        {
+          "rank": 7,
+          "key": "method=support-vector|chemistry=nca",
+          "cell": {
+            "method": "support-vector",
+            "chemistry": "nca"
+          },
+          "labels": "Support vector regression × Nickel cobalt aluminium",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": false,
+          "fillDate": null
+        },
+        {
           "rank": 8,
+          "key": "chemistry=nca|signal=incremental-capacity",
+          "cell": {
+            "chemistry": "nca",
+            "signal": "incremental-capacity"
+          },
+          "labels": "Nickel cobalt aluminium × Incremental capacity",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": false,
+          "fillDate": null
+        },
+        {
+          "rank": 9,
+          "key": "method=electrochemical|signal=voltage-curve",
+          "cell": {
+            "method": "electrochemical",
+            "signal": "voltage-curve"
+          },
+          "labels": "Electrochemical model × Charging voltage curve",
+          "pOpen": null,
+          "verdict": null,
+          "detectorScore": null,
+          "studiedAtT": false,
+          "filled": true,
+          "fillDate": "2023-07-03"
+        },
+        {
+          "rank": 10,
           "key": "method=electrochemical|signal=incremental-capacity",
           "cell": {
             "method": "electrochemical",
@@ -191,36 +515,6 @@
           "studiedAtT": false,
           "filled": true,
           "fillDate": "2023-05-12"
-        },
-        {
-          "rank": 9,
-          "key": "chemistry=nca|signal=temperature",
-          "cell": {
-            "chemistry": "nca",
-            "signal": "temperature"
-          },
-          "labels": "Nickel cobalt aluminium × Temperature",
-          "pOpen": null,
-          "verdict": null,
-          "detectorScore": null,
-          "studiedAtT": false,
-          "filled": true,
-          "fillDate": "2024-10-11"
-        },
-        {
-          "rank": 10,
-          "key": "method=support-vector|chemistry=lco",
-          "cell": {
-            "method": "support-vector",
-            "chemistry": "lco"
-          },
-          "labels": "Support vector regression × Lithium cobalt oxide",
-          "pOpen": null,
-          "verdict": null,
-          "detectorScore": null,
-          "studiedAtT": false,
-          "filled": false,
-          "fillDate": null
         }
       ]
     }
