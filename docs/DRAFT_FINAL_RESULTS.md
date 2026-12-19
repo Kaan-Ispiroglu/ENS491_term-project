@@ -8,7 +8,7 @@ Branch: `feature/supervisor-feedback` (from `redesign/gap-cartography`).
 
 | Item | Plan (Progress Report II) | State |
 | --- | --- | --- |
-| E2 gold set | 100 papers, two annotators | Annotation files ready; annotation in progress. Both annotators finish labelling by 2026-12-19 10:00; κ, adjudication and F1 follow that day |
+| E2 gold set | 100 papers, two annotators | Cut to 50 (A, Ömer) + 30 shared (B, Dilay) for the draft, adjudicator Kaan; files and plan-B extractions ready; annotation in progress (B due 2026-12-20 14:00) |
 | E1 coverage | Coverage estimate and citation recall on the large map | Done on `battery-soh-draft`: 68% of the 57 most cited papers, at most about 45% of relevant papers with an abstract, citation recall 81% |
 | E4 sensitivity | Prior-work check sensitivity, n = 30 | Done 2026-12-19 on `battery-soh-draft`: s = 0.875, Wilson 95% [0.64, 0.97] (14 of 16 cells closed, strata 1 and 2–3 pooled); all 30 cells: 28 closed, 2 partial, 0 open |
 | E5 backtest | Large map, baselines and ablations | Shortened run done 2026-12-19 (battery episode, pipeline + legacy, plain, link prediction + no-prior-work): pipeline 0 predictions; link prediction P@5 1.00. Citation-sampling and LLM-opinion ablations not run |
@@ -27,12 +27,15 @@ Branch: `feature/supervisor-feedback` (from `redesign/gap-cartography`).
 
 ## E2: gold set (in progress)
 
-**Design change from Progress Report II.** The handoff plan was 100 papers by one annotator and a 30-paper overlap for κ. We kept the Progress II design instead: both annotators label all 100 papers independently, so κ and F1 rest on 100 double-annotated papers.
+**Design, final for the draft: 50 papers by annotator A, 30 of them also by annotator B.** Progress Report II planned two annotators on 100 papers each, and on 2026-12-17 we still planned 100 + 100. Annotation did not start in time for that, so for the draft the sample is cut to 50 + 30. This is a deviation from Progress Report II and is stated as such; the remaining papers are for the Final Report.
 
-- Input: `eval/gold/llm-hallucination-detection_annotate.csv`, 100 papers stratified by year from map `hallucination-detection-7mc3`, dimensions in `…_dimensions.json` (detection-approach, hallucination-category, evaluation-dataset-type, model-scale) plus `limitation`.
-- Files: `…_A.csv` (annotator A, Ömer) and `…_B.csv` (annotator B: _name to be added_; the adjudicator is the remaining team member, _name to be added_), byte-identical copies of the export with empty label columns (commit `af95945`).
-- Adjudication follows `eval/gold/ANNOTATION_GUIDE.md`: a third team member who annotated nothing resolves the disagreements against the guide (no majority vote) and writes `…_adjudicated.csv`. The handoff plan had the two annotators resolve them together; the guide's rule is stricter and is the one used.
+- Annotator A: Ömer Faruk Kocatmaz, 50 papers. Annotator B: Dilay Arkın, 30 of A's 50 papers, labelled independently. Adjudicator: Kaan İspiroğlu, who labels nothing and resolves the disagreements against `eval/gold/ANNOTATION_GUIDE.md` (no majority vote).
+- Source: `eval/gold/llm-hallucination-detection_annotate.csv`, 100 papers stratified by year from map `hallucination-detection-7mc3`; dimensions in `…_dimensions.json` (detection-approach, hallucination-category, evaluation-dataset-type, model-scale) plus `limitation`.
+- Files: `eval/gold/llm-hallucination-detection_A50.csv` (50 rows) and `…_B30.csv` (only B's 30 rows), drawn with `data/runs/gold_sample.py` (seed 492, proportional allocation by year, largest remainder). Per year, A: 2020 1, 2021 4, 2022 3, 2023 14, 2024 11, 2025 17; B: 2020 1, 2021 2, 2022 2, 2023 8, 2024 7, 2025 10. Rows are byte-identical to the export, label columns empty. (The earlier 100-row `…_A.csv` and `…_B.csv` stay unused.)
 - Annotators see only title and abstract; no extraction output, map or gap is shown to them.
+- Extractions to score against (plan B, because `data/store.json` with the map's stored extractions was not available): the current extractor was run on the 50 papers from the CSV's titles and abstracts, free models only (Groq, Gemini; no paid model), on 2026-12-19, written to `data/runs/gold_extractions_A50.jsonl`. E2 therefore measures the current extractor on these 50 papers, not the extractions stored when the map was built. The annotators have not seen this file.
+- Order: κ per dimension on the 30 shared papers (`score_gold agreement …_A50.csv …_B30.csv`), then Kaan's adjudication of the disagreements into `…_adjudicated.csv` (B's 30 resolved, A's other 20 as labelled), then F1 and per-value recall on the 50 (`score_gold accuracy …_adjudicated.csv --topic llm-hallucination-detection --extractions data/runs/gold_extractions_A50.jsonl`).
+- If Dilay's 30 are not finished by 2026-12-20 14:00: only F1 on A's 50 papers is computed and reported as single-annotator, and κ is moved to the Final Report.
 - Risk: the guide asks for a dimension to be relabelled when its κ is below 0.6. There is no time for a relabel before the draft; a low κ will be reported as it is.
 
 Still to fill in: κ per dimension, F1 and per-value recall, `quoteViolations`, final gold size.
