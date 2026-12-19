@@ -12,12 +12,12 @@ Branch: `feature/supervisor-feedback` (from `redesign/gap-cartography`).
 | E1 coverage | Coverage estimate and citation recall on the large map | Not run (needs the stored maps) |
 | E4 sensitivity | Prior-work check sensitivity, n = 30 | Not run (needs the stored maps and API keys) |
 | E5 backtest | Large map, baselines and ablations | Not run (needs the stored maps and API keys) |
-| Large map | Battery state-of-health, ~1,200 papers, finer dimensions | Not built |
-| Supervisor feedback 1: read the important papers in full | Full text for the most cited papers and for papers that close a gap | Core done behind `FULL_TEXT` (find, download, sections, cache; used by paper reading); not yet run in a build, not yet used by the prior-work check or the limitation detector |
+| Large map | Battery state-of-health, ~1,200 papers, finer dimensions | Building (2026-12-19, local, four new flags on); dimensions redefined, see below |
+| Supervisor feedback 1: read the important papers in full | Full text for the most cited papers and for papers that close a gap | Done behind `FULL_TEXT`: fetched during the build, used by paper reading, by the prior-work check (partly-closing papers) and by the limitation detector; offline tests; live counts pending |
 | Supervisor feedback 2: gaps without dimensions | Recurring limitations, conflicting findings | Code done, behind flags, offline tests; live numbers pending |
 | Supervisor feedback 3: reading a paper in the assistant | Paper content as numbered sources in the chat | Done behind `PAPER_READING` (abstract only for now): backend with offline tests, UI buttons; web type-check and build pass; not yet tried against a live map |
 | E6 user study | Pilot | Moved to weeks 13–14 (at most a 2–3 person pilot before the draft) |
-| Deployment | Public deployment | Moved to weeks 13–14 |
+| Deployment | Public deployment | Done: Kaan's NUC, public through Tailscale Funnel (https://researchlens.tailebfbfc.ts.net), automatic deploy from `main` after CI passes. Sign-in not enabled yet; no map on the site yet |
 
 ## Environment
 
@@ -71,7 +71,7 @@ Tests: `backend/tests/test_persistent_check.py` (10) and `backend/tests/test_con
 
 - The project rule is that a verdict comes from structured matching of extracted facets, not from a model's opinion. These two gap types have no facets to match. Their verdicts rest on two separate model answers, each of which must carry a verbatim quote that is checked against the paper's text.
 - The measured likelihood (v2) is calibrated for unstudied combinations only. Recurring limitations and conflicting findings keep the fixed priors (0.4 and 0.35) and show the likelihood band, not a measured value.
-- Not done: grouping future-work statements separately from limitations (option a); limitations from full text (option c, depends on supervisor feedback 1).
+- Limitations from full text (option c): done, see the full-text section. Not done: grouping future-work statements separately from limitations (option a).
 
 Still to fill in (live, on the battery map, after annotation is finished): candidates found per type, how many the prior-work check closed or marked partial, build time and cost with the flags on, and 2–3 example gaps with their quotes.
 
@@ -103,7 +103,26 @@ Added behind `FULL_TEXT=1` (off by default), `backend/pipeline/fulltext.py`, dep
 
 Tests: `backend/tests/test_fulltext.py` (12), offline (a PDF generated in the test, mocked HTTP, fake OpenAlex).
 
-Still to do: a build step that fetches the important papers; the prior-work check reading full text when the abstract does not decide; the limitation detector reading the Limitations and Future work sections (option c). To measure: PDFs found and downloaded, effect on build time and cost, gaps whose verdict changed.
+Added on branch `feature/draft-final-code` (2026-12-19):
+
+- **Build step.** At the end of the prior-work check, the important papers' full text is fetched and the outcome counts are stored on the project (`fullText`: important, ok, no-open-pdf, download-failed, no-text). The most cited papers are already fetched at the start of gap detection, so their Limitations sections can be used there.
+- **Prior-work check.** When only partly-closing papers were found for a combination, the full text of the 3 most cited of them is read (first 12,000 characters, sections in order) and the same quoted questions are asked on it, confirmed on both sides. A paper whose full text covers both values closes the gap; its explanation says it was read in the full text. The gap records `tribunal.fullText` = {read, closedBy}.
+- **Limitation detector (option c).** Up to 3 sentences (40 characters or more) per Limitations, Threats to validity or Future work section of a cached full text are added to the limitations that are grouped. A quote from them shows the section name instead of "Abstract".
+
+Tests: `test_fulltext.py` (13), `test_fulltext_tribunal.py` (5), `test_fulltext_limitations.py` (3). Full suite 406 passed with all flags off and with all flags on.
+
+To measure: PDFs found and downloaded, effect on build time and cost, gaps whose verdict changed.
+
+## Large map (2026-12-19)
+
+**The dimensions were redefined** because `data/store.json`, which held the finer dimensions of `battery-state-of-health-cjx2`, was not available. The numbers below cannot be compared one to one with cjx2 (Progress Report II, 2026-11-15).
+
+- Topic "battery state of health estimation", window 2018–2025 (as in Progress Report II), `TARGET_PAPERS=1200`, project `battery-soh-draft`, run locally from `main` at `8d2df7d` with `PERSISTENT_CHECK`, `CONTRADICTION_GAPS`, `PAPER_READING` and `FULL_TEXT` on (one build, so the effects of the four flags are not separated).
+- Dimensions (9 × 7 × 4 × 6): Estimation method (neural network, Gaussian process regression, support vector regression, Kalman filter or observer, equivalent circuit model, electrochemical model, hybrid physics-informed, ensemble or tree-based, transfer learning); Input signal (charging voltage curve, incremental capacity or differential voltage, impedance spectroscopy, internal resistance, temperature, partial charging data, capacity fade or cycle data); Estimation target (state of health or capacity, remaining useful life, joint or multi-state estimation, knee point or cycle life); Setting (laboratory cell cycling, electric vehicle field data, grid energy storage, fast charging, second-life batteries, low or high temperature operation).
+- Files: `data/runs/battery_dims.json`, `data/runs/build_battery.py`, log `data/runs/build_battery.log` (local, not in git).
+- OpenAlex budget before the build: $1.00 of $1.00 (key resets 2026-12-20 13:19 UTC; the reset is per key, 24 hours after first use, not at midnight UTC).
+
+Still to fill in: papers found, screened and mapped; fill rate per dimension; candidates per gap type; verdicts; PDFs; build time; OpenAlex and model cost.
 
 ## Open items
 

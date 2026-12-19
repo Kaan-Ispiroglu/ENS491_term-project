@@ -13,6 +13,7 @@ verbatim quotes with the section they come from.
 
 from __future__ import annotations
 
+import asyncio
 import io
 import logging
 import re
@@ -157,3 +158,36 @@ def important_papers(papers: list[dict[str, Any]], gaps: list[dict[str, Any]], t
             if c.get("match") in ("closes", "partial") and c.get("id") in by_id:
                 chosen.append(c["id"])
     return [by_id[i] for i in dict.fromkeys(chosen)]
+
+
+CONCURRENCY = 4
+
+
+async def run(ctx: Any) -> dict[str, int]:
+    """Build step (FULL_TEXT=1, at the end of the prior-work check): fetch the important papers' full text.
+
+    Stores the outcome counts on the project as `fullText` and returns them.
+    """
+    papers = ctx.mapped_papers()
+    gaps = list(ctx.db.gaps.find({"projectId": ctx.project_id}, {"tribunal.candidates": 1}))
+    chosen = important_papers(papers, gaps, ctx.settings.full_text_top_n)
+    sem = asyncio.Semaphore(CONCURRENCY)
+
+    async def one(p: dict[str, Any]) -> str:
+        async with sem:
+            try:
+                return (await fetch(ctx.db, ctx.openalex, p)).get("status", "lookup-failed")
+            except Exception:
+                log.exception("full text failed for %s", p["id"])
+                return "download-failed"
+
+    outcomes = await asyncio.gather(*(one(p) for p in chosen))
+    counts = {"important": len(chosen), **{k: outcomes.count(k) for k in ("ok", "no-open-pdf", "download-failed", "no-text", "lookup-failed")}}
+    ctx.update_project(fullText=counts)
+    await ctx.log(
+        f"Read the full text of {counts['ok']} of {counts['important']} important papers; "
+        f"{counts['no-open-pdf']} had no openly licensed PDF and "
+        f"{counts['download-failed'] + counts['no-text'] + counts['lookup-failed']} could not be read"
+    )
+    await ctx.count()  # the stage's last event stays the counters, as without this step
+    return counts

@@ -7,6 +7,7 @@ import hashlib
 import math
 import logging
 import os
+import re
 from collections import Counter, defaultdict
 from typing import Any
 
@@ -399,7 +400,41 @@ def _verified_quote(p: dict[str, Any], lim: dict[str, Any]) -> dict[str, Any] | 
     return None
 
 
-async def group_limitations(ctx: StageContext, papers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+FULL_TEXT_SECTIONS = ("Limitations", "Limitation", "Threats to validity", "Future work")
+FULL_TEXT_SENTENCES = 3  # per section and paper
+
+
+def full_text_limitations(db: Any, papers: list[dict[str, Any]]) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    """Sentences of the cached full text's Limitations and Future work sections, as limitation items.
+
+    Each is an exact substring of its section's text and carries the section's name (FULL_TEXT=1).
+    """
+    from backend.pipeline.fulltext import cached_sections
+
+    out = []
+    for p in papers:
+        if not p.get("year"):
+            continue
+        for sec in cached_sections(db, p):
+            if sec["section"] not in FULL_TEXT_SECTIONS:
+                continue
+            text, kept, start = sec["text"], 0, 0
+            for m in re.finditer(r"[^.!?]+[.!?]", text):
+                sentence = m.group(0).strip()
+                if len(sentence) >= 40:
+                    i = text.index(sentence, start)
+                    out.append((p, {"text": sentence, "span": (i, i + len(sentence)), "src": text, "section": sec["section"]}))
+                    kept += 1
+                start = m.end()
+                if kept >= FULL_TEXT_SENTENCES:
+                    break
+    return out
+
+
+async def group_limitations(
+    ctx: StageContext, papers: list[dict[str, Any]], extra: list[tuple[dict[str, Any], dict[str, Any]]] | None = None
+) -> list[dict[str, Any]]:
+    """`extra`: further (paper, quote) items, such as sentences from full-text Limitations sections."""
     items: list[tuple[dict[str, Any], dict[str, Any]]] = []
     for p in papers:
         if not p.get("year"):
@@ -408,6 +443,7 @@ async def group_limitations(ctx: StageContext, papers: list[dict[str, Any]]) -> 
             q = _verified_quote(p, lim)
             if q:
                 items.append((p, q))
+    items += extra or []
     out: list[dict[str, Any]] = []
     for start in range(0, len(items), LIMITATION_CHUNK):
         chunk = items[start : start + LIMITATION_CHUNK]
@@ -459,7 +495,8 @@ def limitation_gap(ctx: StageContext, g: dict[str, Any]) -> dict[str, Any]:
     label = g["label"]
     quotes = [
         {"text": q["text"], "paper": p.get("title", ""), "authors": p.get("authors", ""), "year": p["year"],
-         "section": "Title" if q["span"][1] <= len(p.get("title") or "") else "Abstract", "span": list(q["span"])}
+         "section": q.get("section") or ("Title" if q["span"][1] <= len(p.get("title") or "") else "Abstract"),
+         "span": list(q["span"])}
         for p, q in sorted(members, key=lambda m: (m[0]["year"], m[0]["id"]))[:MAX_QUOTES]
     ]
     key = f"persistent|{label.lower()}" + ("|" + "=".join(next(iter(cell.items()))) if cell else "")
@@ -587,7 +624,21 @@ async def run(ctx: StageContext) -> None:
     cells.sort(key=lambda c: (-c["score"], c["dimA"], c["valA"], c["dimB"], c["valB"]))
     if ctx.project.get("implausible"):
         ctx.update_project(implausible=[])
-    groups = await group_limitations(ctx, papers)
+    settings = ctx.settings or get_settings()
+    extra = []
+    if settings.full_text:
+        from backend.pipeline import fulltext
+
+        # The most cited papers are read before detection so their Limitations sections can count.
+        for p in fulltext.important_papers(papers, [], settings.full_text_top_n):
+            try:
+                await fulltext.fetch(ctx.db, ctx.openalex, p)
+            except Exception:
+                log.exception("full text failed for %s", p["id"])
+        extra = full_text_limitations(ctx.db, papers)
+        if extra:
+            await ctx.log(f"Added {len(extra)} sentences from the Limitations and Future work sections of full texts")
+    groups = await group_limitations(ctx, papers, extra)
     conflicts: list[dict[str, Any]] = []
     if (ctx.settings or get_settings()).contradiction_gaps:
         from backend.pipeline import contradict  # imports this module

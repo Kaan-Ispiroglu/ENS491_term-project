@@ -160,3 +160,35 @@ def test_assistant_reads_cached_full_text_when_on(db, fake_llm, monkeypatch):
     assert any("Limitations, passage 1." in lab for lab in labels)
     assert not any("Abstract, passage" in lab for lab in labels)
     get_settings.cache_clear()
+
+
+# ── Build step ───────────────────────────────────────────────────────────────
+
+
+def test_build_step_fetches_important_papers_and_counts(db, monkeypatch):
+    from types import SimpleNamespace
+
+    from backend.pipeline.base import StageContext
+
+    async def fake_download(url, client=None):
+        return PDF if "w1" in url else None
+
+    monkeypatch.setattr(fulltext, "download", fake_download)
+    for wid, cites in (("w1", 50), ("w2", 40), ("w3", 1)):
+        db.papers.insert_one({"_id": f"p1:{wid}", "projectId": "p1", "id": wid, "title": wid, "citations": cites,
+                              "relevant": True, "facets": {"a": "x", "b": "y"}})
+    works = {"w1": WORK_OK, "w2": {"best_oa_location": {"pdf_url": "https://x/w2.pdf", "license": "cc-by"}}, "w3": {}}
+    project = {"_id": "p1", "dims": [], "window": [2020, 2024], "topic": "t"}
+    db.projects.insert_one(dict(project))
+    logs = []
+
+    async def emit(kind, data):
+        logs.append(data.get("text", ""))
+
+    ctx = StageContext(project=project, db=db, llm=None, openalex=FakeOA(works),  # type: ignore[arg-type]
+                       settings=SimpleNamespace(full_text_top_n=2), emit=emit)  # type: ignore[arg-type]
+    counts = asyncio.run(fulltext.run(ctx))
+    assert counts["important"] == 2 and counts["ok"] == 1 and counts["download-failed"] == 1
+    assert db.projects.find_one({"_id": "p1"})["fullText"] == counts
+    assert db.fulltext.count_documents({}) == 2, "only the two most cited papers"
+    assert any("Read the full text of 1 of 2 important papers" in t for t in logs)

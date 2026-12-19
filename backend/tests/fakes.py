@@ -112,6 +112,11 @@ class FakeOpenAlex(OpenAlex):
         common = set(sets[0]).intersection(*sets[1:])
         return [sets[0][i] for i in common]
 
+    async def get(self, path, params, *, fresh=False):
+        """Single-work lookups (the open-access location for full text): the recorded corpus has none."""
+        wid = path.rsplit("/", 1)[-1]
+        return {"id": wid} if path.startswith("/works/") else {}
+
     async def works(self, ids):
         return [dict(self.by_id[i]) for i in ids if i in self.by_id]
 

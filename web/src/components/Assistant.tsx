@@ -179,7 +179,7 @@ export function Assistant({ open, onClose, project, gap }: Props) {
           <div className="as-intro">
             <p>
               {reading
-                ? 'Ask about this paper. Answers come from its abstract, with every passage cited. When the paper has no answer, I say so.'
+                ? 'Ask about this paper. Answers come from its open-access full text when there is one, otherwise from its abstract, with every passage cited. When the paper has no answer, I say so.'
                 : `Ask about the papers and gaps ${project ? 'in this map' : 'in your maps'}. Answers come only from the map, with every paper cited. When the map has no answer, I say so.`}
             </p>
             <span className="t-label">Try asking</span>

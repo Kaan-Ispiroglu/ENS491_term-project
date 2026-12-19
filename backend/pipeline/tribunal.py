@@ -29,6 +29,8 @@ CONCURRENCY = 3
 KEEP_CANDIDATES = 20
 SCREEN_POOL = 30  # ranked candidates screened for relevance before the best KEEP_CANDIDATES are read
 P_OPEN_CLOSED = 0.03
+FULL_TEXT_LOOK = 3  # partly-closing candidates read in full (FULL_TEXT=1), most cited first
+FULL_TEXT_CHARS = 12000  # of a paper's full text shown to the second look
 CONFIRM_TOP = 5  # closing candidates confirmed per round, most cited first; the next round only if none survived
 _JARGON = re.compile(r"\b(partial(ly)?|classif\w*|verdicts?|tribunal|dossier|facets?)\b|P\(open\)", re.I)
 _QUOTED = re.compile(r"“([^”]*)”|\"([^\"]*)\"")
@@ -391,6 +393,55 @@ async def extract_cached(ctx: StageContext, cache: dict[str, dict], papers: list
     return [cache[p["id"]] for p in papers]
 
 
+def full_text_body(sections: list[dict[str, str]], limit: int = FULL_TEXT_CHARS) -> str:
+    """The paper's sections in order, headed by their names, cut at `limit` characters."""
+    out, size = [], 0
+    for s in sections:
+        part = f"{s['section']}. {s['text']}"
+        if size + len(part) > limit:
+            part = part[: max(0, limit - size)]
+        if part:
+            out.append(part)
+            size += len(part) + 1
+        if size >= limit:
+            break
+    return "\n".join(out)
+
+
+async def full_text_look(ctx: StageContext, cell: dict[str, str], res: dict[str, Any]) -> dict[str, Any]:
+    """FULL_TEXT=1: when only partly-closing papers were found, read the open-access full text of the most
+    cited of them (FULL_TEXT_LOOK) and ask the same quoted questions on it, confirmed on both sides.
+
+    A paper whose full text covers both values closes the gap. Quotes must be exact substrings of the
+    full text shown. Returns `res` updated, with `fullText` = {"read", "closedBy"}.
+    """
+    from backend.pipeline import fulltext
+
+    rows = list(res["rows"])
+    order = sorted((i for i, r in enumerate(rows) if r[2] == "partial"), key=lambda i: -(rows[i][0].get("citations") or 0))
+    read, closer = 0, None
+    for i in order[:FULL_TEXT_LOOK]:
+        paper, extraction, _ = rows[i]
+        rec = await fulltext.fetch(ctx.db, ctx.openalex, {**paper, "projectId": ctx.project_id})
+        if rec.get("status") != "ok":
+            continue
+        read += 1
+        full = {**paper, "abstract": full_text_body(rec.get("sections") or [])}
+        e2 = {**extraction, "also": {}, "confirmed": {}}
+        kind = (await recheck.read_and_match(ctx.llm, ctx.dims, cell, [full], [e2], ctx.project["topic"], confirm=True))[0]
+        if kind == "closes":
+            rows[i] = (paper, e2, "closes")
+            closer = i
+            break
+    out = {**res, "rows": rows, "fullText": {"read": read, "closedBy": rows[closer][0]["id"] if closer is not None else None}}
+    if closer is not None:
+        paper, e2, _ = rows[closer]
+        why = await explain(ctx.llm, "closes", paper, facts_for(paper, e2, cell, ctx.dims), cell_labels(ctx.dims, cell))
+        out.update(verdict="closed", prior=prior_work(paper, f"{why} (Read in the paper's open-access full text.)"),
+                   best=rows[closer], closing=max(1, res.get("closing") or 0))
+    return out
+
+
 async def check_gap(ctx: StageContext, gap: dict[str, Any], map_papers: list[dict[str, Any]], cache: dict) -> str:
     """Check one gap, store the result and return the phrase for the log line."""
     cell = gap["cell"]
@@ -399,6 +450,8 @@ async def check_gap(ctx: StageContext, gap: dict[str, Any], map_papers: list[dic
     papers = await gather_candidates(ctx, gap, labels, queries, map_papers)
     extractions = await extract_cached(ctx, cache, papers)
     res = await judge(ctx.llm, ctx.dims, cell, papers, extractions, ctx.project["topic"])
+    if res["verdict"] == "partial" and ctx.settings is not None and getattr(ctx.settings, "full_text", False):
+        res = await full_text_look(ctx, cell, res)
     verdict, prior, rows = res["verdict"], res["prior"], res["rows"]
     if res["unfinished"]:
         raise RuntimeError("every confirmation question failed")  # the gap stays unchecked
@@ -411,6 +464,7 @@ async def check_gap(ctx: StageContext, gap: dict[str, Any], map_papers: list[dic
                     "candidates": [candidate_entry(p, e, m) for p, e, m in rows],
                     "checkedAt": now().isoformat(),
                     **({"closingPapers": res["closing"]} if verdict == "closed" else {}),
+                    **({"fullText": res["fullText"]} if "fullText" in res else {}),
                 }
             }
         },
@@ -459,6 +513,11 @@ async def run(ctx: StageContext) -> None:
         from backend.pipeline import textcheck  # imports this module
 
         await textcheck.run(ctx)
+
+    if ctx.settings is not None and ctx.settings.full_text:
+        from backend.pipeline import fulltext
+
+        await fulltext.run(ctx)
 
 
 # ── Challenge by DOI ─────────────────────────────────────────────────────────
