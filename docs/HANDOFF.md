@@ -134,7 +134,7 @@ The app works end to end on real literature, in the browser, with live services.
 | API (`backend/api/`) | Everything in `docs/API.md`, including SSE build events, conversation, refine/split, export. Sign-in verifies any JWKS provider's tokens; with `AUTH_JWKS_URL` empty everyone is the local user "dev". |
 | Web (`web/`) | Real API by default; `VITE_DEMO=1` (`npm run dev:demo`) keeps the self-contained demo, including a demo conversation. |
 | Evaluation (`eval/`) | Annotation guide, sample export, κ/F1/extraction-accuracy scoring, calibration plots, backtest harness with 3 example episodes, baselines (old pipeline, plain LLM, link prediction), ablations, leakage-control router. **Nothing run live yet.** |
-| Deploy (`deploy/`, `Dockerfile`, `docker-compose.yml`) | Docker Compose + Caddy for a VPS, plus Render/Railway configs and CI. **Not deployed; images never built** (no Docker on this machine). |
+| Deploy (`deploy/`, `Dockerfile`, `docker-compose.yml`) | Docker Compose + Caddy for a VPS, plus Render/Railway configs and CI. **Live** at https://researchlens.tailebfbfc.ts.net on Kaan's home NUC (Docker + Tailscale Funnel, no sign-in yet); every merge to `main` that passes CI deploys itself. See `deploy/nuc/README.md`. |
 
 ### Real maps built today (kept in `data/store.json`)
 

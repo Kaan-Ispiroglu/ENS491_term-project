@@ -1,0 +1,29 @@
+# Extra services for the home NUC: the app is public through Tailscale Funnel
+# under its own name (https://researchlens.<tailnet>.ts.net), with no router
+# ports opened. Visitors don't need Tailscale. See deploy/nuc/README.md.
+# Used together with the root compose file via COMPOSE_FILE in the NUC's .env.
+services:
+  caddy:
+    # No public ports: Funnel reaches Caddy over the compose network. The LAN
+    # port is for checking the app from home without going through Tailscale.
+    ports: !override
+      - "${LAN_BIND:-127.0.0.1}:8200:80"
+
+  tailscale:
+    image: tailscale/tailscale:stable
+    restart: unless-stopped
+    hostname: researchlens
+    depends_on:
+      - caddy
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}        # only needed for the first start; state keeps the login
+      TS_HOSTNAME: researchlens
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "true"
+      TS_SERVE_CONFIG: /config/serve.json
+    volumes:
+      - tailscale_state:/var/lib/tailscale
+      - ./deploy/nuc/serve.json:/config/serve.json:ro
+
+volumes:
+  tailscale_state:
