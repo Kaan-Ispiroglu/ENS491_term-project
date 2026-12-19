@@ -71,7 +71,8 @@ Tests: `backend/tests/test_persistent_check.py` (10) and `backend/tests/test_con
 
 - The project rule is that a verdict comes from structured matching of extracted facets, not from a model's opinion. These two gap types have no facets to match. Their verdicts rest on two separate model answers, each of which must carry a verbatim quote that is checked against the paper's text.
 - The measured likelihood (v2) is calibrated for unstudied combinations only. Recurring limitations and conflicting findings keep the fixed priors (0.4 and 0.35) and show the likelihood band, not a measured value.
-- Limitations from full text (option c): done, see the full-text section. Not done: grouping future-work statements separately from limitations (option a).
+- Limitations from full text (option c): done, see the full-text section.
+- **Future work apart from limitations (option a), `FUTURE_WORK_GAPS=1`, off by default.** A limitation statement counts as future work when it comes from a Future work section or matches a fixed list of cues ("future work", "further research", "remains to be", "should be explored", "we plan to", ...). The two sets are grouped separately. A future-work group becomes a recurring gap with `subtype: "future-work"` ("Papers from Y1 to Y2 keep suggesting the same next step: ..."); its prior-work check asks whether a candidate reports carrying out that next step. Tests: `test_future_work.py` (4). Not used in the 2026-12-19 build (the flag was added after it started).
 
 Still to fill in (live, on the battery map, after annotation is finished): candidates found per type, how many the prior-work check closed or marked partial, build time and cost with the flags on, and 2–3 example gaps with their quotes.
 

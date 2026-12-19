@@ -65,12 +65,20 @@ ISSUE = {
         "a recurring limitation that papers in this field report",
         "states that its own work removes or overcomes this limitation",
     ),
+    "future-work": (
+        "a next step that several papers in this field suggest as future work",
+        "reports that its own work carries out this suggested next step",
+    ),
     "contradiction": (
         "a disagreement between papers in this field about one finding",
         "states that its own work explains or resolves this disagreement, for example by testing both settings "
         "under one protocol or by identifying the factor that decides the outcome",
     ),
 }
+
+
+def issue_key(gap: dict[str, Any]) -> str:
+    return "future-work" if gap.get("subtype") == "future-work" else gap["kind"]
 
 
 def gap_issue(gap: dict[str, Any]) -> str:
@@ -86,7 +94,7 @@ def fallback_queries(gap: dict[str, Any], topic: str) -> list[str]:
 
 
 async def write_queries(llm: Any, gap: dict[str, Any], topic: str) -> list[str]:
-    what, _ = ISSUE[gap["kind"]]
+    what, _ = ISSUE[issue_key(gap)]
     try:
         out = await llm.json(
             task="textcheck.queries",
@@ -146,7 +154,7 @@ def verified(p: dict[str, Any], quote: str) -> dict[str, Any] | None:
 
 async def ask_candidates(llm: Any, gap: dict[str, Any], papers: list[dict[str, Any]], topic: str) -> list[dict[str, Any]]:
     """One quoted answer per paper: {"answer": "addresses" | "partly" | "no", "quote": {...} | None}."""
-    what, must = ISSUE[gap["kind"]]
+    what, must = ISSUE[issue_key(gap)]
     out: list[dict[str, Any]] = [{"answer": "no", "quote": None} for _ in papers]
     for start in range(0, len(papers), JUDGE_BATCH):
         chunk = papers[start : start + JUDGE_BATCH]
@@ -179,7 +187,7 @@ async def ask_candidates(llm: Any, gap: dict[str, Any], papers: list[dict[str, A
 
 async def confirm(llm: Any, gap: dict[str, Any], paper: dict[str, Any], topic: str) -> dict[str, Any] | None:
     """The stricter second question for a would-be closer: its verified quote, or None."""
-    _, must = ISSUE[gap["kind"]]
+    _, must = ISSUE[issue_key(gap)]
     body = (
         f"Answer \"yes\" only if the title or abstract of this paper {must}, and copy the sentence that says so "
         "verbatim. Answer \"no\" if it only mentions the issue, studies a related problem, or you are unsure."

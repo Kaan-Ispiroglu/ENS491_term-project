@@ -400,6 +400,19 @@ def _verified_quote(p: dict[str, Any], lim: dict[str, Any]) -> dict[str, Any] | 
     return None
 
 
+# A statement of work still to do rather than of a weakness (FUTURE_WORK_GAPS=1).
+FUTURE_CUE = re.compile(
+    r"\b(future (work|research|studies|directions?)|further (work|research|studies)|will be (explored|investigated|"
+    r"studied|addressed|extended)|remains? to be|should be (explored|investigated|studied|extended)|"
+    r"we (plan|intend|aim) to|is left for|left as future)\b",
+    re.I,
+)
+
+
+def is_future_work(text: str, section: str | None = None) -> bool:
+    return section == "Future work" or bool(FUTURE_CUE.search(text))
+
+
 FULL_TEXT_SECTIONS = ("Limitations", "Limitation", "Threats to validity", "Future work")
 FULL_TEXT_SENTENCES = 3  # per section and paper
 
@@ -432,9 +445,14 @@ def full_text_limitations(db: Any, papers: list[dict[str, Any]]) -> list[tuple[d
 
 
 async def group_limitations(
-    ctx: StageContext, papers: list[dict[str, Any]], extra: list[tuple[dict[str, Any], dict[str, Any]]] | None = None
+    ctx: StageContext, papers: list[dict[str, Any]], extra: list[tuple[dict[str, Any], dict[str, Any]]] | None = None,
+    future: bool | None = None,
 ) -> list[dict[str, Any]]:
-    """`extra`: further (paper, quote) items, such as sentences from full-text Limitations sections."""
+    """`extra`: further (paper, quote) items, such as sentences from full-text Limitations sections.
+
+    `future` (FUTURE_WORK_GAPS=1): True groups only future-work statements, False only the others,
+    None (default) groups them all together as before.
+    """
     items: list[tuple[dict[str, Any], dict[str, Any]]] = []
     for p in papers:
         if not p.get("year"):
@@ -444,6 +462,8 @@ async def group_limitations(
             if q:
                 items.append((p, q))
     items += extra or []
+    if future is not None:
+        items = [(p, q) for p, q in items if is_future_work(q["text"], q.get("section")) == future]
     out: list[dict[str, Any]] = []
     for start in range(0, len(items), LIMITATION_CHUNK):
         chunk = items[start : start + LIMITATION_CHUNK]
@@ -499,8 +519,9 @@ def limitation_gap(ctx: StageContext, g: dict[str, Any]) -> dict[str, Any]:
          "span": list(q["span"])}
         for p, q in sorted(members, key=lambda m: (m[0]["year"], m[0]["id"]))[:MAX_QUOTES]
     ]
-    key = f"persistent|{label.lower()}" + ("|" + "=".join(next(iter(cell.items()))) if cell else "")
-    return {
+    future = bool(g.get("future"))
+    key = f"{'future' if future else 'persistent'}|{label.lower()}" + ("|" + "=".join(next(iter(cell.items()))) if cell else "")
+    gap = {
         "id": gap_id(ctx.project_id, key),
         "kind": "persistent",
         "title": label,
@@ -525,6 +546,15 @@ def limitation_gap(ctx: StageContext, g: dict[str, Any]) -> dict[str, Any]:
             "metric": "The measure on which those papers report the limitation",
         },
     }
+    if future:
+        gap.update(
+            subtype="future-work",
+            claim=f"Papers from {years[0]} to {years[-1]} keep suggesting the same next step: {label.lower()}.",
+            grounds=[f"{n} papers suggest this as future work.", f"The papers were published between {years[0]} and {years[-1]}."],
+            warrant="A next step that several papers suggest, with no paper reporting it done, is a candidate gap.",
+            question=f"What happens when this suggested next step is carried out: {label.lower()}?",
+        )
+    return gap
 
 
 # ── Stage ────────────────────────────────────────────────────────────────────
@@ -638,7 +668,11 @@ async def run(ctx: StageContext) -> None:
         extra = full_text_limitations(ctx.db, papers)
         if extra:
             await ctx.log(f"Added {len(extra)} sentences from the Limitations and Future work sections of full texts")
-    groups = await group_limitations(ctx, papers, extra)
+    if settings.future_work_gaps:
+        groups = await group_limitations(ctx, papers, extra, future=False)
+        groups += [{**g, "future": True} for g in await group_limitations(ctx, papers, extra, future=True)]
+    else:
+        groups = await group_limitations(ctx, papers, extra)
     conflicts: list[dict[str, Any]] = []
     if (ctx.settings or get_settings()).contradiction_gaps:
         from backend.pipeline import contradict  # imports this module

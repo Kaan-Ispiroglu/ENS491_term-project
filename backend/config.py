@@ -57,6 +57,8 @@ class Settings:
     # PAPER_READING=1: the assistant can open one paper and answer from its text (pipeline/paper_reader.py).
     paper_reading: bool = field(default_factory=lambda: _env("PAPER_READING", "0") == "1")
     # FULL_TEXT=1: read the open-access PDF of the important papers (pipeline/fulltext.py).
+    # FUTURE_WORK_GAPS=1: group future-work suggestions apart from limitations ("suggested but not reported done").
+    future_work_gaps: bool = field(default_factory=lambda: _env("FUTURE_WORK_GAPS", "0") == "1")
     full_text: bool = field(default_factory=lambda: _env("FULL_TEXT", "0") == "1")
     # How many of the most cited map papers count as important for full text.
     full_text_top_n: int = field(default_factory=lambda: int(_float("FULL_TEXT_TOP_N", 20)))
