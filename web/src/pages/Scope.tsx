@@ -31,6 +31,23 @@ export function Scope() {
     // Only reset when switching projects, not on every store update.
   }, [p?.id]);
 
+  // The fixed "Ask about this map" button would sit on top of the bar's "Build the map" button.
+  // Publish the bar's height so the button can rise above it (see .as-launch in scope.css);
+  // the bar wraps onto more lines on narrow screens, so its height is measured, not assumed.
+  const [bar, setBar] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!bar) return;
+    const root = document.documentElement;
+    const publish = () => root.style.setProperty('--scope-bar-h', `${bar.offsetHeight}px`);
+    publish();
+    const ro = new ResizeObserver(publish);
+    ro.observe(bar);
+    return () => {
+      ro.disconnect();
+      root.style.removeProperty('--scope-bar-h');
+    };
+  }, [bar]);
+
   const pending = pendingView(state, retry, 'the dimensions');
   if (pending) return pending;
   if (!p) return <NotFound />;
@@ -179,7 +196,7 @@ export function Scope() {
         </button>
       </div>
 
-      <footer className="scope-bar">
+      <footer className="scope-bar" ref={setBar}>
         <div className="scope-bar-info">
           <span>{dims.length} dimensions</span>
           <span>{axisCells} cells on the map</span>

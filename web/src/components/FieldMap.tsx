@@ -101,8 +101,10 @@ export function FieldMap({
               const level = depthLevel(n, max);
               const band = gap && bandOf ? bandOf(gap) : null;
               const ref = cellRef(c, r);
+              // A gap cell's name starts with the words it shows ("Likely gap"), so voice-control
+              // users can say what they see, and screen readers hear it first (WCAG 2.5.3).
               const desc = gap
-                ? `${ref}: ${x.label} × ${y.label}. No papers. Gap${band ? `, ${BAND_LABEL[band].toLowerCase()}` : ', not yet checked'}.`
+                ? `${band ? `${BAND_SHORT[band]} gap` : 'Gap'}. ${ref}: ${x.label} × ${y.label}. No papers${band ? `; ${BAND_LABEL[band].toLowerCase()}` : ', not yet checked'}.`
                 : isImplausible
                   ? `${ref}: ${x.label} × ${y.label}. No papers. This combination does not make sense.`
                   : `${ref}: ${x.label} × ${y.label}. ${n} papers.`;
@@ -133,7 +135,7 @@ export function FieldMap({
                     <>
                       {gap ? (
                         <span className="fm-gap">
-                          <span className="fm-gap-p t-data">{band ? BAND_SHORT[band] : '?'}</span>
+                          <span className="fm-gap-p t-data">{band ? BAND_SHORT[band] : '?'}</span>{' '}
                           <span className="fm-gap-tag">gap</span>
                         </span>
                       ) : isImplausible ? (

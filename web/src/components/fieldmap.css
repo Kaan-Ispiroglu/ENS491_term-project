@@ -179,24 +179,31 @@
   box-shadow: inset 0 0 0 1px var(--mark);
 }
 
+/* Gap labels scale with the cell's own width (cqi), so "Likely", "Unsure" and "Studied"
+   still fit when six columns share a phone screen; on wider cells the min() keeps the
+   original sizes. */
+.fm-cell.is-gap {
+  container-type: inline-size;
+}
+
 .fm-gap {
   display: grid;
   justify-items: center;
   position: relative;
   z-index: 1;
   background: var(--sheet);
-  padding: 1px 6px 3px;
+  padding: 1px min(6px, 4cqi) 3px;
 }
 
 .fm-gap-p {
-  font-size: 12.5px;
+  font-size: min(12.5px, 26cqi);
   font-weight: 700;
 }
 
 .fm-gap-tag {
   font-family: var(--f-read);
   font-style: italic;
-  font-size: 11.5px;
+  font-size: min(11.5px, 26cqi);
   line-height: 1;
 }
 

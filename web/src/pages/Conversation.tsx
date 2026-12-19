@@ -146,9 +146,13 @@ export function Conversation() {
       <div className="convo convo-topic">
         <span className="t-label">New map</span>
         <form onSubmit={start} noValidate className="convo-topic-form">
-          <label htmlFor="scope-topic" className="t-display convo-q">
-            What area do you want to map?
-          </label>
+          {/* The page's title is also the input's label: the h1 gives screen readers a heading
+              to land on, the label keeps clicking the question focusing the input. */}
+          <h1>
+            <label htmlFor="scope-topic" className="t-display convo-q">
+              What area do you want to map?
+            </label>
+          </h1>
           <input
             id="scope-topic"
             className="convo-topic-input t-read"

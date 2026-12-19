@@ -224,7 +224,7 @@ function Workspace({ p }: { p: Project }) {
           </label>
         </section>
 
-        <aside className="mv-side">
+        <aside className="mv-side" aria-label="Map details">
           {selected && !gapsByCell.get(selected) ? (
             <CellInspector
               p={p}

@@ -56,9 +56,13 @@ export function NewProject() {
     <form className="new" onSubmit={submit} noValidate>
       <div className="new-main">
         <span className="t-label">New map · manual setup</span>
-        <label htmlFor="topic" className="t-display new-q">
-          Which research area should we chart?
-        </label>
+        {/* The page's title is also the input's label: the h1 gives screen readers a heading
+            to land on, the label keeps clicking the question focusing the input. */}
+        <h1>
+          <label htmlFor="topic" className="t-display new-q">
+            Which research area should we chart?
+          </label>
+        </h1>
         <textarea
           id="topic"
           className="new-topic t-read"

@@ -10,7 +10,7 @@
   --sheet-2: #f5f4f0;
   --ink: #1c1d24;
   --ink-2: #484955;
-  --ink-3: #7a7b85;
+  --ink-3: #6a6a73; /* was #7a7b85 (3.6:1 on --desk); darkened just past WCAG AA 4.5:1 on every light background */
   --rule: #d8d6cf;
   --rule-2: #e8e6e0;
 
@@ -19,7 +19,7 @@
   --d1: #e0dfd9;
   --d2: #c5c4bd;
   --d3: #a2a19b;
-  --d4: #7b7b7f;
+  --d4: #727276; /* was #7b7b7f; the --on-deep count on it now reaches 4.5:1 */
   --d5: #52535c;
   --d6: #2c2d37;
   --on-deep: #fbfbf9;
