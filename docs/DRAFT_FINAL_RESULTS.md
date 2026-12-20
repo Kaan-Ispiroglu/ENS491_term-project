@@ -289,3 +289,20 @@ Notes:
 - Check the `BASELINE_PLAIN_MODEL` id against `https://openrouter.ai/api/v1/models` before the first live backtest.
 - Every paid run: `--dry-run` first, cost approved before the run.
 - Leakage-control run needs a GPU: moved to the Final Report.
+
+## Submission note
+
+2026-12-20: Draft Final Report written from this file and submitted. Screenshots taken from a local copy of battery-soh-draft. The build script wrote an invalid goal value (fixed locally); the build should validate goal before saving.
+
+## Left for the Final Report (2027-01-03)
+
+- **E2 gold set (50 + 30):** finish the annotation; κ per dimension on the 30 shared papers, Kaan's adjudication, then F1 and per-value recall on the 50 against the plan-B extractions.
+- **E3:** run it (not done for the draft).
+- **E6 pilot:** a small user study (2–3 people) with the gap report and the paper-reading assistant.
+- **Specificity of the prior-work check:** how often it closes a gap that is really open (E4 measured only sensitivity).
+- **Rule for recurring limitations:** a stricter closing rule (8 of 8 were closed on the battery map; the check is too lenient).
+- **Conflicting-findings detector:** does not work yet; propositions came out as questions and the quotes were not opposite findings.
+- **Larger backtest:** a bigger frozen map, the citation-sampling and LLM-opinion ablations, and enough pipeline predictions for Brier and ECE to mean something.
+- **OpenRouter cost record:** the router should store tokens and price per call, so that cost per map can be reported.
+- **Patent search:** for the market and patent section.
+- **Sign-in on the live site:** turn on authentication at https://researchlens.tailebfbfc.ts.net.
