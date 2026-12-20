@@ -282,14 +282,6 @@ Notes:
 - More than half of the calls went to the paid model although only the verdict questions are routed there on purpose (`recheck.value`, `textcheck.confirm`, `detect.conflict`: 95 calls). The other 118 are fallbacks when the free models were rate-limited or gave invalid output. A per-build cost figure needs the router to record tokens and price per call; it does not today.
 - Not measured: energy use or emissions of the model providers (no data from them); local compute is a laptop for 27 minutes.
 
-## Open items
-
-- Copy `.env` and `data/store.json` from the machine that built the maps.
-- **Plan B for E2 if `data/store.json` does not arrive.** `score_gold accuracy --project hallucination-detection-7mc3` needs that map's stored extractions. Without them, run the current extractor on the 100 gold papers (title and abstract from the annotation CSV, dimensions from `…_dimensions.json`), write one line per paper `{"id": "W…", "facets": {…}}` to a JSONL file, and score with `python -m eval.score_gold accuracy …_adjudicated.csv --topic llm-hallucination-detection --extractions <file>.jsonl`. Needs only the API keys. The report must then say that E2 measures the current extractor on these 100 papers, not the extractions stored when the map was built.
-- Check the `BASELINE_PLAIN_MODEL` id against `https://openrouter.ai/api/v1/models` before the first live backtest.
-- Every paid run: `--dry-run` first, cost approved before the run.
-- Leakage-control run needs a GPU: moved to the Final Report.
-
 ## Submission note
 
 2026-12-20: Draft Final Report written from this file and submitted. Screenshots taken from a local copy of battery-soh-draft. The build script wrote an invalid goal value (fixed locally); the build should validate goal before saving.
@@ -297,7 +289,7 @@ Notes:
 ## Left for the Final Report (2027-01-03)
 
 - **E2 gold set (50 + 30):** finish the annotation; κ per dimension on the 30 shared papers, Kaan's adjudication, then F1 and per-value recall on the 50 against the plan-B extractions.
-- **E3:** run it (not done for the draft).
+- **E3, gap correctness** (definition from Progress Report II): two team members check every reported gap and the papers that close it by hand, and search Google Scholar for each gap marked open. Metric: share of correct gaps; target above 80%.
 - **E6 pilot:** a small user study (2–3 people) with the gap report and the paper-reading assistant.
 - **Specificity of the prior-work check:** how often it closes a gap that is really open (E4 measured only sensitivity).
 - **Rule for recurring limitations:** a stricter closing rule (8 of 8 were closed on the battery map; the check is too lenient).
@@ -306,3 +298,5 @@ Notes:
 - **OpenRouter cost record:** the router should store tokens and price per call, so that cost per map can be reported.
 - **Patent search:** for the market and patent section.
 - **Sign-in on the live site:** turn on authentication at https://researchlens.tailebfbfc.ts.net.
+- **Every paid run:** `--dry-run` first, cost approved before the run.
+- **Leakage-control run:** needs a GPU (open-weight model with a training cutoff before the episode's T).
