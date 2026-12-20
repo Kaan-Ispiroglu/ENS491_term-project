@@ -286,6 +286,27 @@ Notes:
 
 2026-12-20: Draft Final Report written from this file and submitted. Screenshots taken from a local copy of battery-soh-draft. The build script wrote an invalid goal value (fixed locally); the build should validate goal before saving.
 
+## Corrections and checks for the Final Report (2026-12-20)
+
+**Fill rate of the Setting dimension.** The fill rates in the large-map section count all 1,027 relevant papers. The detector (`split_by_fill` in `backend/pipeline/detect.py`) leaves out the 80 papers placed from their titles only, so its denominator is 947. Measured from `data/store.json` with the detector's definition:
+
+| Dimension | All relevant papers (as reported) | Detector's definition (title-only left out) | Used for detection (≥ 40%) |
+| --- | --- | --- | --- |
+| Estimation method | 80.5% (827 / 1,027) | 81.0% (767 / 947) | yes |
+| Input signal | 58.9% (605 / 1,027) | 60.9% (577 / 947) | yes |
+| Estimation target | 92.3% (948 / 1,027) | 91.8% (869 / 947) | yes |
+| Setting | 39.4% (405 / 1,027) | **41.4% (392 / 947)** | **yes** |
+
+Setting was therefore used for detection, which is why the open gap *Transfer learning × Grid energy storage* and the map in Figure 2 use it. The Draft's "below the 40% bar, not used for detection" is wrong; the Final Report should give 41.4% (detector's definition).
+
+**P(open) formula (Draft Section 3.5) against the code.** The form matches the code (`p_open` in `backend/pipeline/confidence.py` and `backend/pipeline/report.py`): P(open) = (1 − π) / ((1 − π) + π(1 − c·r)). Three differences in the description:
+- *c* in the code is the map's estimated **coverage of the literature** (the project's `coverage`: the lowest coverage estimate, 0.45 on the battery map; 0.5 when unknown), not "how often the prior-work check finds existing work". The check's detection rate (the E4 sensitivity *s*) enters only the measured model below.
+- *π* is the built-in prior per gap type (0.5 for unstudied combinations, 0.4 recurring limitations, 0.35 conflicting findings), not yet fitted; *r* is the default extraction accuracy 0.85 until E2 gives a measured value.
+- A "partly open" verdict halves the value (so it never ranks level with "open"); a closed gap gets 0.03. The backtest's P(open) values (0.32 partly open, 0.03 closed) come from this formula.
+- The code also holds a measured model (`p_before_check`, `p_after_open/partial/closed`: uses the expected count, a fitted π₀, the sensitivity *s*, a likelihood ratio λ for "partly open" and a false-closer rate *f*). It is switched on only when `eval/results/likelihood.json` exists with at least 30 backtest gaps and 20 sensitivity cells; it does not exist yet, so it was not used anywhere in the Draft. Until then the interface shows the band, as the Draft says.
+
+**Interface text in Figure 3.** The closed gap's abstract reads "A paper published since the map was built now addresses it." Anekal (2024) is inside the map's window (2018–2025) and was found by the prior-work check during the build, not after it, so the sentence is wrong for this case. Fix before the Final Report: use "since the map was built" only for gaps closed by the nightly watch or a user challenge, and otherwise a sentence such as "The prior-work check found a paper that addresses it."
+
 ## Left for the Final Report (2027-01-03)
 
 - **E2 gold set (50 + 30):** finish the annotation; κ per dimension on the 30 shared papers, Kaan's adjudication, then F1 and per-value recall on the 50 against the plan-B extractions.
